@@ -5,41 +5,31 @@ final class CardPanel: NSPanel {
     override var canBecomeMain: Bool { false }
 }
 
-final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate {
     private var panel: CardPanel!
     private var cardView: CardView!
     private let store = MetricsStore(capacity: CardView.sparklineCapacity)
     private var tempSampler: TempSampler?
     private var timer: Timer?
 
-    private static let originXKey = "cardOriginX"
-    private static let originYKey = "cardOriginY"
-
     func applicationDidFinishLaunching(_ notification: Notification) {
         tempSampler = TempSampler()
         setupPanel()
         observeSleepWake()
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(pinToTopRight),
+            name: NSApplication.didChangeScreenParametersNotification,
+            object: nil
+        )
         sampleOnce()
         startTimer()
     }
 
     private func setupPanel() {
         let size = CardView.cardSize
-        let screens = NSScreen.screens
-        let visibleFrames = screens.map { $0.visibleFrame }
-        let defaults = UserDefaults.standard
-        let origin: NSPoint
-        if defaults.object(forKey: Self.originXKey) != nil, defaults.object(forKey: Self.originYKey) != nil {
-            let saved = CGPoint(x: defaults.double(forKey: Self.originXKey), y: defaults.double(forKey: Self.originYKey))
-            origin = WindowPosition.clampedOrigin(saved, size: size, visibleFrames: visibleFrames)
-        } else if let main = NSScreen.main ?? screens.first {
-            origin = WindowPosition.defaultOrigin(size: size, visibleFrame: main.visibleFrame)
-        } else {
-            origin = CGPoint(x: 100, y: 100)
-        }
-
         let panel = CardPanel(
-            contentRect: NSRect(origin: origin, size: size),
+            contentRect: NSRect(origin: topRightOrigin(for: size), size: size),
             styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
             defer: false
@@ -48,15 +38,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         panel.backgroundColor = .clear
         panel.hasShadow = false
         panel.hidesOnDeactivate = false
-        panel.isMovableByWindowBackground = true
         panel.isReleasedWhenClosed = false
         panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
         if ProcessInfo.processInfo.environment["MEMTEMP_FLOAT"] == "1" {
             panel.level = .floating // 仅用于截屏验证
         } else {
-            panel.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) + 1)
+            // 桌面图标层（Finder 桌面窗口）下面，有桌面图标时图标会压在卡片上
+            panel.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) - 1)
         }
-        panel.delegate = self
 
         let background = CardBackgroundView(frame: NSRect(origin: .zero, size: size))
         let card = CardView(frame: NSRect(origin: .zero, size: size))
@@ -69,11 +58,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         self.cardView = card
     }
 
-    func windowDidMove(_ notification: Notification) {
-        let origin = panel.frame.origin
-        let defaults = UserDefaults.standard
-        defaults.set(Double(origin.x), forKey: Self.originXKey)
-        defaults.set(Double(origin.y), forKey: Self.originYKey)
+    private func topRightOrigin(for size: NSSize) -> NSPoint {
+        guard let main = NSScreen.main ?? NSScreen.screens.first else { return CGPoint(x: 100, y: 100) }
+        return WindowPosition.defaultOrigin(size: size, visibleFrame: main.visibleFrame)
+    }
+
+    @objc private func pinToTopRight() {
+        panel.setFrameOrigin(topRightOrigin(for: CardView.cardSize))
     }
 
     private func sampleOnce() {

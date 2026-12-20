@@ -9,7 +9,7 @@
 ## 需求
 
 - 显示：内存已用 / 总量 / 百分比，CPU 温度，各一条进度条，底部两条 60 秒迷你折线
-- 形态：贴在桌面的悬浮卡片；拖动改位置并记住；右键退出；装一次（`./install.sh`）之后随登录自启
+- 形态：贴在桌面右上角、桌面图标层下面的悬浮卡片；不可拖动；装一次（`./install.sh`）之后随登录自启
 - 美观简约
 - 零副作用：不抢焦点，无 Dock / Cmd-Tab / 菜单栏图标，无子进程、无网络、无 root、无辅助功能权限
 - 资源：常驻物理内存 ≤ 40 MB，CPU 均值 ≤ 0.3%（原定 0.2% 达不到；实测 0.24–0.28%）
@@ -71,14 +71,13 @@
 ## 行为
 
 - NSPanel：无边框、nonactivatingPanel（canBecomeKey / canBecomeMain = false）
-- 层级：`CGWindowLevelForKey(.desktopIconWindow) + 1`（桌面图标之上、普通窗口之下）
+- 层级：`CGWindowLevelForKey(.desktopIconWindow) - 1`（桌面图标之下、壁纸之上、普通窗口之下）；在 Finder 的全屏桌面窗口下面，所以收不到鼠标点击
 - collectionBehavior：canJoinAllSpaces、stationary、ignoresCycle
 - 1 s Timer（tolerance 0.2 s，common modes），启动立即采一次；之后温度每 tick 轮询 1 个传感器
 - 屏幕休眠 / 锁屏暂停定时器，唤醒 / 解锁清空缓冲重新开始
-- 位置存 UserDefaults（origin），启动时夹回可见屏幕
-- 右键菜单：退出
-- 不抢焦点：鼠标只用于拖动 / 右键
-- 安装与自启：`./install.sh` 构建后把 app 拷到 ~/Applications/MemTempWidget.app，写 ~/Library/LaunchAgents/local.memtemp.widget.plist（RunAtLoad + KeepAlive SuccessfulExit=false，Aqua 会话）并 bootstrap；登录自动启动，崩溃或被 kill 自动拉起；右键退出走 exit 0，本次登录不再拉起，下次登录再启动。Info.plist 加 LSMultipleInstancesProhibited 防重复实例
+- 位置固定在主屏右上角（visibleFrame 内缩 16 pt），不可拖动；屏幕参数变化（分辨率、显示器）时重新贴回右上角
+- 不抢焦点、无鼠标交互；停掉用 `./install.sh uninstall` 或 `launchctl bootout gui/$(id -u)/local.memtemp.widget`
+- 安装与自启：`./install.sh` 构建后把 app 拷到 ~/Applications/MemTempWidget.app，写 ~/Library/LaunchAgents/local.memtemp.widget.plist（RunAtLoad + KeepAlive SuccessfulExit=false，Aqua 会话）并 bootstrap；登录自动启动，崩溃或被 kill 自动拉起。Info.plist 加 LSMultipleInstancesProhibited 防重复实例
 
 ## 验收
 
@@ -86,7 +85,7 @@
 2. `--dump` 输出的内存值与 vm_stat 公式一致，温度在 20–100°C 合理范围
 3. `footprint` 物理内存 ≤ 40 MB；`top` 采 1 分钟 CPU 均值 ≤ 0.3%（实测 ~0.28%）；ps 无子进程
 4. 截屏目检：卡片清晰好看；连续观察折线每秒在动
-5. 拖动后重启位置恢复；右键可退出；Dock 无图标
+5. 启动后固定在主屏右上角，窗口层级在桌面图标层之下；Dock 无图标
 
 ## 风险
 

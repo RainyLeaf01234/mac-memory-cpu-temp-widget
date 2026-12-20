@@ -74,14 +74,6 @@ final class CardView: NSView {
         }
     }
 
-    override func rightMouseDown(with event: NSEvent) {
-        let menu = NSMenu()
-        let item = NSMenuItem(title: "退出", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
-        item.target = NSApp
-        menu.addItem(item)
-        NSMenu.popUpContextMenu(menu, with: event, for: self)
-    }
-
     override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
         let pad = Self.pad

@@ -73,11 +73,7 @@ check(Sparkline.dynamicRange(for: []).upperBound > Sparkline.dynamicRange(for: [
 
 // MARK: window position
 
-let screen = CGRect(x: 0, y: 0, width: 1440, height: 900)
 let cardSize = CGSize(width: 232, height: 112)
-checkEqual(WindowPosition.clampedOrigin(CGPoint(x: 100, y: 100), size: cardSize, visibleFrames: [screen]), CGPoint(x: 100, y: 100), "inside unchanged")
-checkEqual(WindowPosition.clampedOrigin(CGPoint(x: -50, y: -50), size: cardSize, visibleFrames: [screen]), CGPoint(x: 0, y: 0), "clamp low")
-checkEqual(WindowPosition.clampedOrigin(CGPoint(x: 2000, y: 2000), size: cardSize, visibleFrames: [screen]), CGPoint(x: 1208, y: 788), "clamp high")
 checkEqual(WindowPosition.defaultOrigin(size: cardSize, visibleFrame: CGRect(x: 0, y: 0, width: 1440, height: 875)), CGPoint(x: 1192, y: 747), "default origin")
 
 // MARK: memory formula

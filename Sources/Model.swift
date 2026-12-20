@@ -102,24 +102,6 @@ enum Sparkline {
 }
 
 enum WindowPosition {
-    static func clampedOrigin(_ origin: CGPoint, size: CGSize, visibleFrames: [CGRect]) -> CGPoint {
-        guard !visibleFrames.isEmpty else { return origin }
-        let frame = CGRect(origin: origin, size: size)
-        var best = visibleFrames[0]
-        var bestArea: CGFloat = -1
-        for vf in visibleFrames {
-            let inter = vf.intersection(frame)
-            let area = inter.isNull ? 0 : inter.width * inter.height
-            if area > bestArea {
-                bestArea = area
-                best = vf
-            }
-        }
-        let x = min(max(origin.x, best.minX), max(best.minX, best.maxX - size.width))
-        let y = min(max(origin.y, best.minY), max(best.minY, best.maxY - size.height))
-        return CGPoint(x: x, y: y)
-    }
-
     static func defaultOrigin(size: CGSize, visibleFrame: CGRect) -> CGPoint {
         CGPoint(x: visibleFrame.maxX - size.width - 16, y: visibleFrame.maxY - size.height - 16)
     }
