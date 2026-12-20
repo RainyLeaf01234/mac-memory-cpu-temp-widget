@@ -17,7 +17,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private static let whiteModeDuration: TimeInterval = 3.0
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        tempSampler = TempSampler()
+        // 枚举 SMC key 约 0.4 秒，放到后台，别拖着卡片晚出来
+        Thread.detachNewThread { [weak self] in
+            let sampler = TempSampler()
+            DispatchQueue.main.async {
+                guard let self = self else { return }
+                self.tempSampler = sampler
+                self.sampleOnce()
+            }
+        }
         setupPanel()
         observeSleepWake()
         NotificationCenter.default.addObserver(

@@ -135,6 +135,65 @@ check(TempFilter.maxDieTemperature([]) == nil, "empty die → nil")
 checkEqual(TempFilter.maxAnyTemperature([("a", 200), ("b", 35)]), 35.0, "any filter")
 check(TempFilter.maxAnyTemperature([("a", -5)]) == nil, "all invalid → nil")
 
+// MARK: SMC codec / CPU keys
+
+checkEqual(SMCCodec.fourCC("Tp00"), 0x54703030, "fourcc encode")
+checkEqual(SMCCodec.fourCCString(0x54703030), "Tp00", "fourcc decode")
+check(SMCCodec.fourCC("Tp0") == nil, "fourcc rejects short string")
+check(SMCCodec.fourCC("Tp000") == nil, "fourcc rejects long string")
+checkEqual(SMCCodec.floatType, SMCCodec.fourCC("flt ") ?? 0, "flt type matches fourcc")
+checkEqual(SMCCodec.sp78Type, SMCCodec.fourCC("sp78") ?? 0, "sp78 type matches fourcc")
+check(SMCCodec.isTemperatureType(SMCCodec.floatType), "flt is temperature type")
+check(SMCCodec.isTemperatureType(SMCCodec.sp78Type), "sp78 is temperature type")
+check(!SMCCodec.isTemperatureType(SMCCodec.fourCC("ui8 ") ?? 0), "ui8 is not temperature type")
+check(TempFilter.isCPUKey("Tp00"), "cpu key Tp")
+check(TempFilter.isCPUKey("Te04"), "cpu key Te")
+check(!TempFilter.isCPUKey("TpD0"), "power delivery key rejected")
+check(!TempFilter.isCPUKey("TeD0"), "TeD power delivery key rejected")
+check(!TempFilter.isCPUKey("tp00"), "lowercase cpu key rejected")
+check(!TempFilter.isCPUKey("TP00"), "uppercase cpu key rejected")
+check(!TempFilter.isCPUKey("Tp0"), "short cpu key rejected")
+check(!TempFilter.isCPUKey("Tp000"), "long cpu key rejected")
+check(!TempFilter.isCPUKey("Tg0U"), "gpu key rejected")
+check(!TempFilter.isCPUKey("TCMb"), "aggregate key not core key")
+checkEqual(
+    TempFilter.maxCPUTemperature([("Tp00", 44.2), ("Te04", 46.8), ("Tg0U", 80), ("TpD0", 99)]),
+    46.8,
+    "max cpu temperature ignores non-cpu keys"
+)
+checkEqual(
+    TempFilter.maxCPUTemperature([("Tp00", -5), ("Te04", 200)]),
+    nil,
+    "max cpu temperature filters garbage"
+)
+check(TempFilter.maxCPUTemperature([]) == nil, "empty cpu readings → nil")
+check(TempFilter.isValid(10), "valid range low boundary")
+check(TempFilter.isValid(120), "valid range high boundary")
+check(!TempFilter.isValid(9.9), "valid range below")
+check(!TempFilter.isValid(120.1), "valid range above")
+
+var floatBytes = [UInt8](repeating: 0, count: 4)
+withUnsafeBytes(of: Float(42.5)) { floatBytes = Array($0) }
+checkApprox(SMCCodec.decodeTemperature(type: SMCCodec.floatType, bytes: floatBytes, size: 4) ?? -1, 42.5, "decode flt")
+check(SMCCodec.decodeTemperature(type: SMCCodec.floatType, bytes: [0x00, 0x00, 0xc0, 0x7f], size: 4) == nil, "decode flt NaN → nil")
+check(SMCCodec.decodeTemperature(type: SMCCodec.floatType, bytes: [0x00, 0x00, 0x80, 0x7f], size: 4) == nil, "decode flt inf → nil")
+check(SMCCodec.decodeTemperature(type: SMCCodec.floatType, bytes: [0x00, 0x00], size: 2) == nil, "decode flt short → nil")
+checkApprox(SMCCodec.decodeTemperature(type: SMCCodec.sp78Type, bytes: [0x29, 0x80], size: 2) ?? -1, 41.5, "decode sp78")
+checkApprox(SMCCodec.decodeTemperature(type: SMCCodec.sp78Type, bytes: [0xff, 0x80], size: 2) ?? 1, -0.5, "decode sp78 negative")
+check(SMCCodec.decodeTemperature(type: SMCCodec.sp78Type, bytes: [0x29], size: 1) == nil, "decode sp78 short → nil")
+let ui8Type = SMCCodec.fourCC("ui8 ") ?? 0
+check(SMCCodec.decodeTemperature(type: ui8Type, bytes: [0x20], size: 1) == nil, "decode non-temperature type → nil")
+
+if let smcSampler = SMCTempSampler() {
+    let value = smcSampler.sample()
+    print("live SMC temperature: \(value.map { String(format: "%.1f°C", $0) } ?? "unavailable")")
+    if let value = value {
+        check(TempFilter.isValid(value), "live SMC temperature in valid range")
+    }
+} else {
+    print("SMCTempSampler unavailable (ok on non-Apple-Silicon / VM)")
+}
+
 if let sampler = TempSampler() {
     let value = sampler.sample()
     print("live temperature: \(value.map { String(format: "%.1f°C", $0) } ?? "unavailable")")

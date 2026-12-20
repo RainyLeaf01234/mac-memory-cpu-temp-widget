@@ -15,7 +15,7 @@
 ## 功能
 
 - 内存占用：显示已用 / 总量和百分比，任意内存总量都能显示（整数 GB 不带小数，否则一位小数），超过 85% 变红。
-- CPU 温度：显示 PMU 芯片温度（Die Temperature）和 60 秒趋势线，超过 80°C 变红（不是 CPU 核心温度，见「已知限制」）。
+- CPU 温度：从 SMC 读 CPU 核心传感器（`Tp*` / `Te*`，取最高值）和 60 秒趋势线，超过 80°C 变红。
 - 桌面卡片：贴在主屏右上角，压在桌面图标和普通窗口下面，不抢焦点，没 Dock 图标。
 - 点击：点一下切成白底黑字，3 秒后自动变回 Liquid Glass；白底时再点一下马上切回。
 - 界面语言：跟着系统语言走，系统是简体中文显示中文，其他语言（包括繁体中文）显示英文，没有手动切换。标签是「内存 / CPU 温度」或「Memory / CPU Temp」。
@@ -25,7 +25,7 @@
 
 两种装法，挑一个：
 
-预编译版（不用装 Xcode 命令行工具）：去 [Releases](https://github.com/RainyLeaf01234/mac-memory-cpu-temp-widget/releases) 下载 `MacMemoryCPUTempWidget-1.0.1-arm64.zip`，解压后进目录运行：
+预编译版（不用装 Xcode 命令行工具）：去 [Releases](https://github.com/RainyLeaf01234/mac-memory-cpu-temp-widget/releases) 下载 `MacMemoryCPUTempWidget-1.1.0-arm64.zip`，解压后进目录运行：
 
     ./install-prebuilt.sh
 
@@ -49,7 +49,7 @@
 ## 环境要求
 
 - macOS 26.0 及以上（二进制 minos 26.0）。玻璃用的是 NSGlassEffectView（Liquid Glass），不是弱链接，系统低了直接加载失败，不会退化成纯色。
-- Apple Silicon（arm64）。build.sh 编出来是单架构 arm64，Intel 跑不了；就算自己重编，Intel 的温度也不走这套 HID 接口，只会显示 --°C。
+- Apple Silicon（arm64）。build.sh 编出来是单架构 arm64，Intel 跑不了；就算自己重编，Intel 的 SMC key 和 HID 传感器也不是这套，只会显示 --°C。
 - 能登录桌面的图形会话。LaunchAgent 装在当前用户的 Aqua 会话里，每个用户一份。
 - 从源码构建需要带 macOS 26 SDK 的 Xcode 命令行工具（不用完整 Xcode IDE）；预编译版不需要。
 
@@ -79,15 +79,15 @@
 
 本机（M5 10 核 / 16 GB / macOS 26.7.3）静止状态下实测，测了约 2 分钟：
 
-- 内存：`footprint` 的 phys_footprint 稳定在 14 MB（峰值 15 MB），16 GB 的 0.1% 不到；隔 30 秒采 5 次没波动。`ps` 的 RSS 显示 ~50 MB 是把共享系统库也算进去了，不是它自己占的。
-- CPU：`top` 1 秒一个样本，120 个样本均值 0.259%（约 0.26%；top 的百分比按单个核心算，折合 10 核整机约 0.026%）。中位数 0.2%，最低 0.1%，最高 0.7%，没有一秒超过 1%。主要开销是每秒一次整卡重绘（约 2–3 ms）。
-- 4 个线程；没有子进程，不联网（没有 socket，标准输入输出都指向 /dev/null），不写数据。点卡片切白底只换外观，不会多占资源。
+- 内存：`footprint` 的 phys_footprint 在 13–14 MB（峰值 14 MB），16 GB 的 0.1% 不到；隔 30 秒采 5 次，14、14、14、13、13 MB。`ps` 的 RSS 显示 ~50 MB 是把共享系统库也算进去了，不是它自己占的。
+- CPU：`top` 1 秒一个样本，120 个样本均值 0.368%（约 0.37%；top 的百分比按单个核心算，折合 10 核整机约 0.037%）。中位数 0.4%，最低 0.0%，最高 0.8%，没有一秒超过 1%。主要开销是每秒一次整卡重绘（约 2–3 ms）加上读 18 个 SMC key（CPU 约 0.25 ms）。
+- 5 个线程；没有子进程，不联网（没有 socket，标准输入输出都指向 /dev/null），不写数据。点卡片切白底只换外观，不会多占资源。
 
 ## 技术细节
 
 - 纯 AppKit，无依赖，用系统自带的 swiftc 直接编译，不需要完整的 Xcode IDE（装 Xcode Command Line Tools 就行）。
 - 内存口径：和活动监视器「已使用内存」一致（App + 联动 + 压缩），只在 macOS 26.7.3 上比对过。
-- 温度：读 Apple Silicon PMU 的 HID 传感器（usage page 0xff00 / usage 5，名字含 tdie）。本机 M5 是 PMU tdie1..14 + PMU2 tdie1..10 共 24 个；社区资料说 M1–M4 也是这套命名，但没实测过。每秒轮询一个传感器，约 24 秒转完一轮，显示最近读数的最大值；读数只认 10–120°C。没有 tdie 就退到该 usage 下全部传感器；再读不到（虚拟机、以后系统改了接口之类）就显示 --°C，内存照常。
+- 温度：读 SMC 的 CPU 核心传感器（key 以 `Tp` / `Te` 开头，排除 M1 的 `TpD*` 供电芯片键；本机 M5 是 14 个 `Tp*` + 4 个 `Te*`），取 10–120°C 内的最高值。只读 AppleSMC，不需要 root；启动时在后台枚举一次 SMC key（约 0.45 秒）并缓存类型和长度，之后每秒读一遍全部 CPU key（`flt ` 小端 / `sp78` 大端），没有轮询滞后。SMC 读不到时退回原来的 HID PMU `tdie`（page 0xff00 / usage 5，名字含 tdie，每秒轮询一个、约 24 秒一轮）；再读不到（虚拟机、以后系统改了接口之类）就显示 --°C，内存照常。
 - Liquid Glass：用 macOS 26 的原生 Liquid Glass（NSGlassEffectView，clear 样式，深色外观），全强度、不动透明度；白字单独叠在上面，固定白字，不随浅色 / 深色模式变。边缘折射、高光和阴影都是系统原生的，没有自己叠装饰层。
 - 屏幕：贴主屏（NSScreen.main，取不到就用 screens.first，一般就是带菜单栏那块）右上角。代码里监听了屏幕参数变化，改 Dock 位置 / 分辨率 / 换显示器后会重新贴回右上角（没实测）。
 - 点击：全局鼠标监听（`NSEvent.addGlobalMonitorForEvents`，`.leftMouseDown`），不需要辅助功能权限；只认单击的第一下（`clickCount == 1`），右键和双击后几下忽略，不会来回抵消。
@@ -98,10 +98,10 @@
 
 ## 已知限制
 
-- 温度读的是 PMU 芯片自己的 Die Temperature，不是 CPU 核心温度；不同传感器的位置和口径不一样，别直接跟其他工具显示的核心温度比绝对值，看变化趋势更合适。本机轻载时在 40°C 上下，长时间重载才容易碰到变红线。
+- 温度是 SMC 里离 CPU 核心最近的传感器（`Tp*` / `Te*`）的最高值，不是每核一个读数，也不一定等于别的工具显示的平均值。只在本机 M5 基版上实测过（14 个 `Tp*` + 4 个 `Te*`）；M1–M4、M5 Pro / Max 的 key 命名和覆盖范围来自社区资料，没实测，找不到 `Tp`/`Te` key 时会退回 HID 的 PMU 温度（比核心温度低一截）。
 - 只有一张卡片，不会每屏复制，也不跟鼠标走；全屏 / 最大化的 App 会把它盖住。
 - 全局点击监听不判断点到了谁——点盖住卡片区域的别的窗口右上角或桌面图标也会切白底（看不见，自己会恢复）。
-- 温度接口是 Apple Silicon 私有的 HID，系统升级后可能失效（只丢温度）。
+- SMC 和 HID 温度接口都是 Apple Silicon 私有的，系统升级后可能失效；失效时退回另一个，都读不到就显示 --°C（只丢温度）。
 - 「降低透明度 / 增强对比度」交给系统玻璃自己处理，没单独测。
 - 预编译包是 ad-hoc 签名、没公证的。直接双击没去掉 quarantine 的 .app 会被 Gatekeeper 拦，得去「系统设置 → 隐私与安全性 → 仍要打开」，或者自己跑 `xattr -dr com.apple.quarantine MacMemoryCPUTempWidget.app`；源码构建不涉及这一步。
 

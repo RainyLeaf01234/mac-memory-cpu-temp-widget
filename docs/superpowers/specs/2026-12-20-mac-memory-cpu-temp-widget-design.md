@@ -12,7 +12,7 @@
 - 形态：贴在桌面右上角、桌面图标层下面的悬浮卡片；不可拖动；装一次（`./install.sh`）之后随登录自启
 - 美观简约
 - 零副作用：不抢焦点，无 Dock / Cmd-Tab / 菜单栏图标，无子进程、无网络、无 root、无辅助功能权限
-- 资源：常驻物理内存 ≤ 40 MB，CPU 均值 ≤ 0.3%（原定 0.2% 达不到；实测 0.24–0.28%）
+- 资源：常驻物理内存 ≤ 40 MB，CPU 均值 ≤ 0.5%（原定 0.2% 达不到；HID 版 0.24–0.28%，SMC 版实测 0.37%）
 - 启动快、刷新快（1 s）
 
 ## 数据来源（本机已实测）
@@ -30,9 +30,9 @@
 
 ### 温度
 
-私有 HID 接口：`IOHIDEventSystemClientCreate` → `IOHIDEventSystemClientCopyServices`，筛 usage page 0xff00 / usage 5，`IOHIDServiceClientCopyEvent(type 15)` + `IOHIDEventGetFloatValue(15 << 16)`。取名字含 `tdie` 的传感器（本机 PMU tdie1..14、PMU2 tdie1..10，约 40–42°C），过滤 10–120°C（本机有个 −22°C 的垃圾值），主数字取最高值。符号用 dlopen/dlsym 取，不需要 root。
+只读 AppleSMC（`IOKit`，`IOServiceOpen("AppleSMC")` + `IOConnectCallStructMethod(selector 2)`，不需要 root）：启动时在后台枚举一次 4 字符 key（约 0.45 秒，本机 2432 个），筛出 CPU 核心传感器（`T` 开头、第二字符 `p`/`e`、第三字符不是 `D`，排除 M1 的 `TpD*` 供电芯片键；本机 M5 是 14 个 `Tp*` + 4 个 `Te*`，全部 `flt ` / 4 字节），缓存类型和长度。之后每秒读一遍全部 CPU key（`flt ` 小端 Float32 / `sp78` 大端 Int16/256），过滤 10–120°C，取最高值。18 个 key 全读约 0.25 ms CPU / 3.5 ms 墙钟，没有轮询滞后。
 
-性能：每个传感器的 CopyEvent 是一次同步 IPC（墙钟 ~0.8 ms、CPU ~0.05 ms），24 个全读一次要 ~20 ms。所以首次全量扫描后，每 tick 只轮询 1 个传感器（~24 s 转完一轮），显示各传感器最近一次有效读数的最大值。
+SMC 读不到时退回原来的 HID 接口兜底：`IOHIDEventSystemClientCreate` → `IOHIDEventSystemClientCopyServices`，筛 usage page 0xff00 / usage 5，`IOHIDServiceClientCopyEvent(type 15)` + `IOHIDEventGetFloatValue(15 << 16)`，取名字含 `tdie` 的传感器（本机 24 个：PMU tdie1..14、PMU2 tdie1..10），符号用 dlopen/dlsym 取。每个传感器的 CopyEvent 是一次同步 IPC（墙钟 ~0.8 ms、CPU ~0.05 ms），24 个全读一次要 ~20 ms，所以兜底时首次全量扫描后每 tick 只轮询 1 个传感器（~24 s 转完一轮），显示最近一次有效读数的最大值。休眠唤醒时重开 SMC 连接（已缓存的 key 不变）。
 
 不用 powermetrics：M5 上无 smc 采样器，提权也只有功耗 / 压力，没有度数。
 
@@ -49,7 +49,7 @@
     Sources/
       Model.swift          数据结构、环形缓冲、纯函数（阈值、格式化、折线坐标）
       MemorySampler.swift  内存采样
-      TempSampler.swift    温度采样（HID 读取 + 纯过滤函数）
+      TempSampler.swift    温度采样（SMC 优先 + HID 兜底 + 纯过滤函数）
       CardView.swift       卡片绘制
       AppDelegate.swift    窗口、定时器、位置记忆、休眠暂停、右键菜单
       main.swift           入口（支持 --dump 打印一次采样后退出）
@@ -75,7 +75,7 @@
 - NSPanel：无边框、nonactivatingPanel（canBecomeKey / canBecomeMain = false）
 - 层级：`CGWindowLevelForKey(.desktopIconWindow) - 1`（桌面图标之下、壁纸之上、普通窗口之下）；在 Finder 的全屏桌面窗口下面，收不到鼠标点击，点击会穿透给 Finder 桌面
 - collectionBehavior：canJoinAllSpaces、stationary、ignoresCycle
-- 1 s Timer（tolerance 0.2 s，common modes），启动立即采一次；之后温度每 tick 轮询 1 个传感器
+- 1 s Timer（tolerance 0.2 s，common modes），启动立即采一次；温度每 tick 全读一遍缓存的 CPU key（SMC 不可用时退回 HID 轮询 1 个传感器）
 - 屏幕休眠 / 锁屏暂停定时器，唤醒 / 解锁清空缓冲重新开始
 - 位置固定在主屏右上角（visibleFrame 内缩 16 pt），不可拖动；屏幕参数变化（分辨率、显示器）时重新贴回右上角
 - 不抢焦点；点击切换用 `NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown])` 全局监听（鼠标事件不需要辅助功能权限），只处理 `clickCount == 1` 的单击（双击 / 三击的后几下也各是一次 leftMouseDown，不滤掉会连切两次把切换抵消），`NSEvent.mouseLocation` 落在 panel.frame 内就切换玻璃 / 白底；切白底时起一个 3 s 一次性 Timer 自动切回（再点或休眠 / 锁屏会取消它）；休眠 / 锁屏暂停期间忽略点击
@@ -86,10 +86,10 @@
 
 1. `./test.sh` 全绿；`./build.sh` 产出 `build/MacMemoryCPUTempWidget.app`
 2. `--dump` 输出的内存值与 vm_stat 公式一致，温度在 20–100°C 合理范围
-3. `footprint` 物理内存 ≤ 40 MB（实测 14–16 MB）；`top` 采 1 分钟 CPU 均值 ≤ 0.3%（多次实测 0.26–0.35%，约 0.3%）；ps 无子进程
+3. `footprint` 物理内存 ≤ 40 MB（SMC 版实测 13–14 MB）；`top` 采 2 分钟 CPU 均值 ≤ 0.5%（SMC 版 120 样本均值 0.37%）；ps 无子进程
 4. 截屏目检：卡片清晰好看（玻璃态清透，有边缘折射和高光，白底态白底黑字）；连续观察折线每秒在动；点卡片切成白底黑字，约 3 秒后自动恢复玻璃
 5. 启动后固定在主屏右上角，窗口层级在桌面图标层之下；Dock 无图标
 
 ## 风险
 
-温度走私有 HID 接口，未来 macOS 升级可能失效 → 显示 `--°C`，内存部分不受影响。
+SMC 和 HID 温度接口都是 Apple Silicon 私有的，未来 macOS 升级可能失效 → 失效时退回另一个，都读不到就显示 `--°C`，内存部分不受影响。

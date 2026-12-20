@@ -15,7 +15,7 @@ Click the card and it flips to black-on-white for 3 seconds, then switches back:
 ## Features
 
 - Memory Usage: shows used / total and percentage. Works with any amount of RAM (whole GB values without decimals, otherwise one decimal); turns red above 85%.
-- CPU temperature: shows the PMU Die Temperature and a 60-second trend line; turns red above 80°C. It is not the CPU core temperature — see Known Limitations.
+- CPU temperature: reads the CPU core sensors from SMC (keys starting with `Tp` / `Te`, highest value) and draws a 60-second trend line; turns red above 80°C.
 - Desktop card: one card pinned to the top-right corner of the main display, below desktop icons and normal windows; it doesn't steal focus and has no Dock icon.
 - Click: click the card to flip to black text on white; it returns to Liquid Glass after 3 seconds. Clicking again while it's white switches back immediately.
 - UI language: follows the system language — Simplified Chinese for Simplified Chinese, English for everything else (including Traditional Chinese); no manual switch. Labels are 内存 / CPU 温度 or Memory / CPU Temp.
@@ -25,7 +25,7 @@ Click the card and it flips to black-on-white for 3 seconds, then switches back:
 
 There are two ways to install — pick one.
 
-Prebuilt (no Xcode Command Line Tools needed): download `MacMemoryCPUTempWidget-1.0.1-arm64.zip` from [Releases](https://github.com/RainyLeaf01234/mac-memory-cpu-temp-widget/releases), unzip it, then run inside the folder:
+Prebuilt (no Xcode Command Line Tools needed): download `MacMemoryCPUTempWidget-1.1.0-arm64.zip` from [Releases](https://github.com/RainyLeaf01234/mac-memory-cpu-temp-widget/releases), unzip it, then run inside the folder:
 
     ./install-prebuilt.sh
 
@@ -52,7 +52,7 @@ Development / debugging:
 ## Requirements
 
 - macOS 26.0 or later (binary minos 26.0). It uses NSGlassEffectView (Liquid Glass), which is not weak-linked, so the binary fails to load on older systems rather than falling back to a solid color.
-- Apple Silicon (arm64). build.sh produces a single-arch arm64 binary, so it won't run on Intel; even if you rebuild it yourself, Intel temperatures don't come through this HID interface and would just show --°C.
+- Apple Silicon (arm64). build.sh produces a single-arch arm64 binary, so it won't run on Intel; even if you rebuild it yourself, Intel uses different SMC keys and has no such HID sensors, so it would just show --°C.
 - A graphical login session. The LaunchAgent runs in the user's Aqua session, one per user.
 - Building from source needs Xcode Command Line Tools with the macOS 26 SDK (no full Xcode IDE required). The prebuilt version doesn't need them.
 
@@ -82,15 +82,15 @@ Tested on a single machine only: M5 (10 cores) / 16 GB / macOS 26.7.3 / single d
 
 Measured on this machine (M5, 10 cores / 16 GB / macOS 26.7.3) at idle over about 2 minutes:
 
-- Memory: `footprint` phys_footprint stays at 14 MB (peak 15 MB), under 0.1% of 16 GB; 5 samples 30 seconds apart, no fluctuation. `ps` RSS shows ~50 MB because it includes shared system libraries — that's not memory the widget itself uses.
-- CPU: `top` sampled once per second, 120 samples, mean 0.259% (about 0.26%; top reports per-core percentages, so roughly 0.026% of a 10-core machine). Median 0.2%, min 0.1%, max 0.7%, never above 1% in any single second. The main cost is one full-card redraw per second (about 2–3 ms).
-- 4 threads; no child processes, no network (no sockets; stdin/stdout/stderr all point to /dev/null), writes no data. Flipping the card to white only changes the appearance and costs nothing extra.
+- Memory: `footprint` phys_footprint stays at 13–14 MB (peak 14 MB), under 0.1% of 16 GB; 5 samples 30 seconds apart: 14, 14, 14, 13, 13 MB. `ps` RSS shows ~50 MB because it includes shared system libraries — that's not memory the widget itself uses.
+- CPU: `top` sampled once per second, 120 samples, mean 0.368% (about 0.37%; top reports per-core percentages, so roughly 0.037% of a 10-core machine). Median 0.4%, min 0.0%, max 0.8%, never above 1% in any single second. The main cost is one full-card redraw per second (about 2–3 ms) plus reading 18 SMC keys (about 0.25 ms of CPU).
+- 5 threads; no child processes, no network (no sockets; stdin/stdout/stderr all point to /dev/null), writes no data. Flipping the card to white only changes the appearance and costs nothing extra.
 
 ## Technical Details
 
 - Pure AppKit, no dependencies, compiled directly with the system's swiftc — no full Xcode IDE needed, just Xcode Command Line Tools.
 - Memory accounting: matches Activity Monitor's "Used Memory" (App + wired + compressed); only compared on macOS 26.7.3.
-- Temperature: reads Apple Silicon's PMU Temperature Sensors over HID (usage page 0xff00 / usage 5, names containing tdie). On this M5 there are 24: PMU tdie1..14 + PMU2 tdie1..10. Community posts say M1–M4 use the same naming, but that hasn't been tested. It polls one sensor per second; a full round takes about 24 seconds, and the card shows the highest recent reading. Only readings between 10 and 120°C are accepted. Without tdie sensors it falls back to all sensors under that usage; if nothing is readable (VMs, future OS interface changes, etc.) it shows --°C and memory keeps working.
+- Temperature: reads CPU core sensors from SMC (keys starting with `Tp` / `Te`, excluding M1's `TpD*` power-delivery keys; this M5 has 14 `Tp*` + 4 `Te*`), taking the highest reading between 10 and 120°C. Read-only AppleSMC, no root; it enumerates SMC keys once at startup (~0.45 s) in the background and caches each type and length, then reads all CPU keys every second (`flt ` little-endian / `sp78` big-endian), with no round-robin lag. If SMC returns nothing it falls back to the old HID PMU `tdie` route (page 0xff00 / usage 5, names containing tdie, one sensor polled per second, ~24 s per round); if neither works (VMs, future OS interface changes, etc.) it shows --°C and memory keeps working.
 - Liquid Glass: uses macOS 26's native Liquid Glass (NSGlassEffectView, clear style, dark appearance), full strength, with no opacity tweaking; white text is layered on top separately and stays white regardless of light / dark mode. Edge refraction, highlights, and shadows are all native, with no hand-drawn decoration layers.
 - Screen: pinned to the top-right corner of the main display (NSScreen.main, falling back to screens.first — normally the display with the menu bar). It watches for screen parameter changes and should snap back to the top-right corner after Dock position / resolution / display changes (not tested).
 - Click: global mouse monitor (`NSEvent.addGlobalMonitorForEvents`, `.leftMouseDown`), no Accessibility permission needed; only the first click counts (`clickCount == 1`), while right-clicks and the remaining clicks of a double-click are ignored so they don't cancel each other out.
@@ -101,10 +101,10 @@ Measured on this machine (M5, 10 cores / 16 GB / macOS 26.7.3) at idle over abou
 
 ## Known Limitations
 
-- Temperature is the PMU chip's own Die Temperature, not the CPU core temperature. Sensor positions and measurement methods differ, so don't compare its absolute reading with core temperatures from other tools — watch the trend instead. On this machine it reads around 40°C at idle; the red threshold is mostly only reached under sustained heavy load.
+- Temperature is the highest reading among the SMC sensors closest to the CPU cores (`Tp*` / `Te*`); it is not a per-core reading, and it may differ from averages in other tools. Tested only on the base M5 here (14 `Tp*` + 4 `Te*`); M1–M4 and M5 Pro / Max key naming and coverage come from community data and are untested — when no `Tp`/`Te` keys are found it falls back to HID PMU temperature, which reads noticeably lower than core sensors.
 - There is only one card, pinned to the main display; it doesn't duplicate across displays and doesn't follow the mouse. Full-screen / maximized apps cover it.
 - The global click monitor doesn't check what was clicked — clicking the top-right corner of a window covering the card, or a desktop icon there, also flips the card to white (invisible, recovers on its own).
-- The temperature interface is a private Apple Silicon HID interface and may break after a macOS update (temperature only).
+- Both the SMC and HID temperature interfaces are private Apple Silicon interfaces and may break after a macOS update; if one fails it falls back to the other, and with neither it shows --°C (temperature only).
 - "Reduce transparency / Increase contrast" is left to the system's own Liquid Glass handling and hasn't been tested separately.
 - The prebuilt app is ad-hoc signed and not notarized. If you double-click an .app that still has the quarantine flag, Gatekeeper blocks it — go to System Settings → Privacy & Security → Open Anyway, or run `xattr -dr com.apple.quarantine MacMemoryCPUTempWidget.app` manually. Building from source avoids this.
 
