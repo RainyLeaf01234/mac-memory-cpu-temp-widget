@@ -1,0 +1,54 @@
+name: 问题反馈
+description: 报告 bug 或其他不正常的表现
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        提交前先看一下 README 的「适用范围」：目前只在 M5 / 16 GB / macOS 26.7.3 / 单屏上实测过，其他组合都没测过，不保证能用。
+  - type: textarea
+    id: what
+    attributes:
+      label: 出了什么问题
+      description: 看到什么不对的现象？
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 怎么复现
+      description: 写下操作步骤；如果是一直存在的，说说当时在做什么也行。
+      placeholder: |
+        1. ...
+        2. ...
+    validations:
+      required: true
+  - type: input
+    id: hardware
+    attributes:
+      label: 芯片和内存
+      placeholder: 例如 M5 / 16 GB
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: macOS 版本
+      placeholder: 例如 26.7.3
+    validations:
+      required: true
+  - type: textarea
+    id: dump
+    attributes:
+      label: --dump 输出（可选）
+      description: 有的话可以跑下面这条命令，把输出贴在这里：
+      placeholder: ./build/MacMemoryCPUTempWidget.app/Contents/MacOS/MacMemoryCPUTempWidget --dump
+    validations:
+      required: false
+  - type: textarea
+    id: other
+    attributes:
+      label: 其他（可选）
+      description: 截图、日志、相关设置，想到什么写什么。
+    validations:
+      required: false
