@@ -33,6 +33,7 @@ final class TempSampler {
     private static let temperatureEventType: Int64 = 15
     private static let temperatureField: Int32 = 15 << 16
 
+    // 需保活，services 归属于它
     private let client: CFTypeRef
     private let copyEvent: CopyEventFn
     private let getFloatValue: GetFloatValueFn
@@ -102,6 +103,13 @@ final class TempSampler {
             for i in services.indices { cached[i] = read(services[i].service) }
         }
         return cached.compactMap { $0 }.max()
+    }
+
+    // 唤醒后清掉休眠前的旧读数，下一次 sample() 重新全量扫描
+    func reset() {
+        cached = Array(repeating: nil, count: activeServices.count)
+        cursor = 0
+        didInitialSweep = false
     }
 
     private func read(_ service: CFTypeRef) -> Double? {

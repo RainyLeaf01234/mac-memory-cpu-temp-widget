@@ -11,7 +11,7 @@
 开机自启：系统设置 → 通用 → 登录项，把 build/MemTempWidget.app 加进去。
 
     ./test.sh    # 跑测试
-    ./build/MemTempWidget.app/Contents/MacOS/MemTempWidget --dump    # 打一行当前读数
+    ./build/MemTempWidget.app/Contents/MacOS/MemTempWidget --dump    # 打印当前读数（内存和温度）
 
 ## 说明
 
@@ -20,3 +20,4 @@
 - 温度走 Apple Silicon 的私有 HID 传感器接口（PMU tdie），不用 root；系统升级后如果读不到会显示 --°C，内存照常。
 - 贴在桌面（普通窗口下面），不抢焦点，没 Dock 图标，不联网，无子进程。
 - 实测常驻内存约 13 MB，CPU 约 0.24%（top 一分钟均值）。
+- 温度每秒轮询一个传感器，约 24 秒转完一轮，显示最近读数的最大值。

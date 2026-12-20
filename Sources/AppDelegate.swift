@@ -117,6 +117,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     @objc private func resume() {
         store.clear()
         cardView.samples = []
+        tempSampler?.reset()
         sampleOnce()
         if timer == nil {
             startTimer()
