@@ -38,6 +38,7 @@ final class TempSampler {
     private let getFloatValue: GetFloatValueFn
     private let dieServices: [(name: String, service: CFTypeRef)]
     private let fallbackServices: [(name: String, service: CFTypeRef)]
+    private let retainedServices: CFArray // 保活，避免 dieServices/fallbackServices 里的引用悬垂
 
     init?() {
         guard let handle = dlopen("/System/Library/Frameworks/IOKit.framework/IOKit", RTLD_NOW) else { return nil }
@@ -56,6 +57,7 @@ final class TempSampler {
         guard let client = create(nil)?.takeRetainedValue(),
               let services = copyServices(client)?.takeRetainedValue() else { return nil }
         self.client = client
+        self.retainedServices = services
 
         func intProperty(_ service: CFTypeRef, _ key: String) -> Int? {
             guard let value = copyProperty(service, key as CFString)?.takeRetainedValue() else { return nil }
