@@ -3,8 +3,10 @@ import AppKit
 final class CardBackgroundView: NSGlassEffectView {
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
-        style = .regular
+        style = .clear
         cornerRadius = 18
+        // 学原生桌面小组件：清透玻璃 + 白字，不随系统明暗切换
+        appearance = NSAppearance(named: .darkAqua)
     }
 
     required init?(coder: NSCoder) {

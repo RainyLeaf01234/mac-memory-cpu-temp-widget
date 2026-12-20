@@ -60,12 +60,12 @@
 
 ## 界面
 
-- NSGlassEffectView（macOS 26 Liquid Glass，regular 风格）圆角 18，跟随系统明暗：浅色是浅色毛玻璃深字，深色是深色毛玻璃浅字，约 232×112 pt
+- NSGlassEffectView（macOS 26 Liquid Glass，clear 风格）圆角 18，约 232×112 pt；固定深色外观：清透玻璃直接透出壁纸配白字，和原生桌面小组件一致，不随系统明暗切换
 - 内存行：memorychip 图标 + 「内存」+ `12.3 / 16 GB` 大号等宽数字 + 右侧 `77%`，下方 4 pt 胶囊进度条
 - 温度行：thermometer.medium 图标 + 「CPU 温度」+ `42°C`，进度条按 0–100°C
 - 底部：60 秒迷你折线，左右各一条（内存 / 温度），1.5 pt 线 + 淡渐变填充，无坐标轴
 - 刻度：内存 0–100% 固定；温度动态，最小跨度 10°C，上下各留 1°C
-- 颜色全是语义色，随明暗自适应：正常 systemBlue（内存）/ systemGreen（温度）；内存 > 85% 或温度 ≥ 80°C 转 systemRed；文字 labelColor / secondaryLabelColor；读不到温度显示 `--°C`
+- 颜色都是语义色，在固定深色外观下解析成白字：正常 systemBlue（内存）/ systemGreen（温度）；内存 > 85% 或温度 ≥ 80°C 转 systemRed；文字 labelColor / secondaryLabelColor；读不到温度显示 `--°C`
 - 首次出现在主屏右上角（visibleFrame 内缩 16 pt）
 
 ## 行为
