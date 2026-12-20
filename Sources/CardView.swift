@@ -1,18 +1,10 @@
 import AppKit
 
-final class CardBackgroundView: NSVisualEffectView {
+final class CardBackgroundView: NSGlassEffectView {
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
-        material = .hudWindow
-        blendingMode = .behindWindow
-        state = .active
-        appearance = NSAppearance(named: .darkAqua)
-        wantsLayer = true
-        layer?.cornerRadius = 14
-        layer?.cornerCurve = .continuous
-        layer?.masksToBounds = true
-        layer?.borderWidth = 1
-        layer?.borderColor = NSColor(white: 1, alpha: 0.08).cgColor
+        style = .regular
+        cornerRadius = 18
     }
 
     required init?(coder: NSCoder) {
@@ -30,19 +22,19 @@ final class CardView: NSView {
 
     override var isFlipped: Bool { true }
 
-    private let textPrimary = NSColor(white: 1, alpha: 0.95)
-    private let textSecondary = NSColor(white: 1, alpha: 0.55)
-    private let trackColor = NSColor(white: 1, alpha: 0.10)
-    private let accentMemory = NSColor(calibratedRed: 0.31, green: 0.64, blue: 1.0, alpha: 1.0)
-    private let accentTemp = NSColor(calibratedRed: 0.27, green: 0.85, blue: 0.52, alpha: 1.0)
-    private let accentHot = NSColor(calibratedRed: 1.0, green: 0.42, blue: 0.28, alpha: 1.0)
+    private let textPrimary = NSColor.labelColor
+    private let textSecondary = NSColor.secondaryLabelColor
+    private let trackColor = NSColor.labelColor.withAlphaComponent(0.10)
+    private let accentMemory = NSColor.systemBlue
+    private let accentTemp = NSColor.systemGreen
+    private let accentHot = NSColor.systemRed
 
     private static let pad: CGFloat = 14
     private static let lineHeight: CGFloat = 20
 
-    // SF Symbol 构建和静态文案都很贵（每帧重建约 2.7 ms），缓存一次即可
-    private lazy var memoryIcon = symbol("memorychip", pointSize: 11, color: textSecondary)
-    private lazy var temperatureIcon = symbol("thermometer.medium", pointSize: 11, color: textSecondary)
+    // SF Symbol 构建和静态文案都很贵（每帧重建约 2.7 ms），缓存一次即可；图标颜色随外观变化时重建
+    private var memoryIcon: NSImage?
+    private var temperatureIcon: NSImage?
     private lazy var labelMemory = NSAttributedString(string: "内存", attributes: [
         .font: NSFont.systemFont(ofSize: 11, weight: .medium),
         .foregroundColor: textSecondary,
@@ -57,6 +49,28 @@ final class CardView: NSView {
     private lazy var rightFont = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .semibold)
     private lazy var valueTextHeight = NSAttributedString(string: "0", attributes: [.font: valueFont]).size().height
     private lazy var rightTextHeight = NSAttributedString(string: "0", attributes: [.font: rightFont]).size().height
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        rebuildIcons()
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        rebuildIcons()
+        needsDisplay = true
+    }
+
+    private func rebuildIcons() {
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            memoryIcon = symbol("memorychip", pointSize: 11, color: textSecondary)
+            temperatureIcon = symbol("thermometer.medium", pointSize: 11, color: textSecondary)
+        }
+    }
 
     override func rightMouseDown(with event: NSEvent) {
         let menu = NSMenu()

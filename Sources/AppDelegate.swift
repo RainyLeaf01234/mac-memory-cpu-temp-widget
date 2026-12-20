@@ -61,7 +61,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let background = CardBackgroundView(frame: NSRect(origin: .zero, size: size))
         let card = CardView(frame: NSRect(origin: .zero, size: size))
         card.autoresizingMask = [.width, .height]
-        background.addSubview(card)
+        background.contentView = card
         panel.contentView = background
         panel.orderFrontRegardless()
 
