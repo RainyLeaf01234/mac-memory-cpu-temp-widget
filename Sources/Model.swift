@@ -106,3 +106,23 @@ enum WindowPosition {
         CGPoint(x: visibleFrame.maxX - size.width - 16, y: visibleFrame.maxY - size.height - 16)
     }
 }
+
+enum UILanguage: Equatable {
+    case zhHans
+    case en
+
+    static func resolve(preferred: String?) -> UILanguage {
+        guard let tag = preferred?.lowercased(), !tag.isEmpty else { return .en }
+        if tag == "zh" || tag.hasPrefix("zh-hans") || tag.hasPrefix("zh-cn") || tag.hasPrefix("zh-sg") {
+            return .zhHans
+        }
+        return .en
+    }
+
+    static var current: UILanguage {
+        resolve(preferred: Locale.preferredLanguages.first)
+    }
+
+    var memoryLabel: String { self == .zhHans ? "内存" : "Memory" }
+    var temperatureLabel: String { self == .zhHans ? "CPU 温度" : "CPU Temp" }
+}

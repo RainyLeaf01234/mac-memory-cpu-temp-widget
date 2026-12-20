@@ -76,6 +76,25 @@ check(Sparkline.dynamicRange(for: []).upperBound > Sparkline.dynamicRange(for: [
 let cardSize = CGSize(width: 232, height: 112)
 checkEqual(WindowPosition.defaultOrigin(size: cardSize, visibleFrame: CGRect(x: 0, y: 0, width: 1440, height: 875)), CGPoint(x: 1192, y: 747), "default origin")
 
+// MARK: language
+
+checkEqual(UILanguage.resolve(preferred: "zh-Hans-CN"), .zhHans, "zh-Hans-CN → zh")
+checkEqual(UILanguage.resolve(preferred: "zh-Hans"), .zhHans, "zh-Hans → zh")
+checkEqual(UILanguage.resolve(preferred: "zh-CN"), .zhHans, "zh-CN → zh")
+checkEqual(UILanguage.resolve(preferred: "zh-SG"), .zhHans, "zh-SG → zh")
+checkEqual(UILanguage.resolve(preferred: "zh"), .zhHans, "zh → zh")
+checkEqual(UILanguage.resolve(preferred: "zh-Hant-TW"), .en, "zh-Hant-TW → en")
+checkEqual(UILanguage.resolve(preferred: "zh-TW"), .en, "zh-TW → en")
+checkEqual(UILanguage.resolve(preferred: "zh-HK"), .en, "zh-HK → en")
+checkEqual(UILanguage.resolve(preferred: "en-US"), .en, "en-US → en")
+checkEqual(UILanguage.resolve(preferred: "ja-JP"), .en, "ja-JP → en")
+checkEqual(UILanguage.resolve(preferred: nil), .en, "nil → en")
+checkEqual(UILanguage.resolve(preferred: ""), .en, "empty → en")
+checkEqual(UILanguage.zhHans.memoryLabel, "内存", "zh memory label")
+checkEqual(UILanguage.zhHans.temperatureLabel, "CPU 温度", "zh temp label")
+checkEqual(UILanguage.en.memoryLabel, "Memory", "en memory label")
+checkEqual(UILanguage.en.temperatureLabel, "CPU Temp", "en temp label")
+
 // MARK: memory formula
 
 checkEqual(

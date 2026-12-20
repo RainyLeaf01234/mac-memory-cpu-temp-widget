@@ -42,6 +42,8 @@ final class CardView: NSView {
     static let cardSize = NSSize(width: 232, height: 112)
     static let sparklineCapacity = 60
 
+    let language: UILanguage
+
     var samples: [MetricsSample] = [] {
         didSet { needsDisplay = true }
     }
@@ -61,11 +63,11 @@ final class CardView: NSView {
     // SF Symbol 构建和静态文案都很贵（每帧重建约 2.7 ms），缓存一次即可；图标颜色随外观变化时重建
     private var memoryIcon: NSImage?
     private var temperatureIcon: NSImage?
-    private lazy var labelMemory = NSAttributedString(string: "内存", attributes: [
+    private lazy var labelMemory = NSAttributedString(string: language.memoryLabel, attributes: [
         .font: NSFont.systemFont(ofSize: 11, weight: .medium),
         .foregroundColor: textSecondary,
     ])
-    private lazy var labelTemperature = NSAttributedString(string: "CPU 温度", attributes: [
+    private lazy var labelTemperature = NSAttributedString(string: language.temperatureLabel, attributes: [
         .font: NSFont.systemFont(ofSize: 11, weight: .medium),
         .foregroundColor: textSecondary,
     ])
@@ -77,6 +79,13 @@ final class CardView: NSView {
     private lazy var rightTextHeight = NSAttributedString(string: "0", attributes: [.font: rightFont]).size().height
 
     override init(frame frameRect: NSRect) {
+        language = .current
+        super.init(frame: frameRect)
+        rebuildIcons()
+    }
+
+    init(frame frameRect: NSRect, language: UILanguage) {
+        self.language = language
         super.init(frame: frameRect)
         rebuildIcons()
     }
