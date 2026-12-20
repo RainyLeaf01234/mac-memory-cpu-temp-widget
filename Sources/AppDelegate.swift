@@ -7,10 +7,12 @@ final class CardPanel: NSPanel {
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var panel: CardPanel!
+    private var backgroundView: CardBackgroundView!
     private var cardView: CardView!
     private let store = MetricsStore(capacity: CardView.sparklineCapacity)
     private var tempSampler: TempSampler?
     private var timer: Timer?
+    private var clickMonitor: Any?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         tempSampler = TempSampler()
@@ -24,6 +26,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
         sampleOnce()
         startTimer()
+        installClickMonitor()
     }
 
     private func setupPanel() {
@@ -55,7 +58,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panel.orderFrontRegardless()
 
         self.panel = panel
+        self.backgroundView = background
         self.cardView = card
+    }
+
+    // 卡片在 Finder 桌面窗口下面收不到鼠标事件，用全局监听感知点击（鼠标事件不需要辅助功能权限）
+    private func installClickMonitor() {
+        clickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown]) { [weak self] _ in
+            self?.handleGlobalClick()
+        }
+    }
+
+    private func handleGlobalClick() {
+        guard timer != nil, panel.frame.contains(NSEvent.mouseLocation) else { return }
+        backgroundView.setWhiteMode(!backgroundView.isWhiteMode)
+        cardView.needsDisplay = true
     }
 
     private func topRightOrigin(for size: NSSize) -> NSPoint {

@@ -1,20 +1,125 @@
 import AppKit
 
 final class CardBackgroundView: NSView {
+    private let glass = NSGlassEffectView()
+    private let decor = GlassDecorView()
+    private let whiteBackdrop = NSView()
+    private(set) var isWhiteMode = false
+
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         // 学原生桌面小组件：清透玻璃 + 白字，不随系统明暗切换；玻璃层减淡让壁纸更透出来
         appearance = NSAppearance(named: .darkAqua)
-        let glass = NSGlassEffectView(frame: bounds)
+        glass.frame = bounds
         glass.style = .clear
         glass.cornerRadius = 18
         glass.alphaValue = 0.6
         glass.autoresizingMask = [.width, .height]
         addSubview(glass)
+
+        decor.frame = bounds
+        decor.autoresizingMask = [.width, .height]
+        addSubview(decor)
+
+        whiteBackdrop.frame = bounds
+        whiteBackdrop.wantsLayer = true
+        whiteBackdrop.layer?.backgroundColor = NSColor.white.cgColor
+        whiteBackdrop.layer?.cornerRadius = 18
+        whiteBackdrop.layer?.masksToBounds = true
+        whiteBackdrop.autoresizingMask = [.width, .height]
+        whiteBackdrop.isHidden = true
+        addSubview(whiteBackdrop)
     }
 
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
+    }
+
+    func setWhiteMode(_ on: Bool) {
+        guard on != isWhiteMode else { return }
+        isWhiteMode = on
+        glass.isHidden = on
+        decor.isHidden = on
+        whiteBackdrop.isHidden = !on
+        appearance = NSAppearance(named: on ? .aqua : .darkAqua)
+    }
+}
+
+// 叠在玻璃上面的静态装饰：内圈高光边（左上最亮）、顶部反光、左上柔光、底部压暗和边缘细线，做出玻璃的厚度和反光
+final class GlassDecorView: NSView {
+    override func draw(_ dirtyRect: NSRect) {
+        guard let ctx = NSGraphicsContext.current?.cgContext,
+              let space = CGColorSpace(name: CGColorSpace.sRGB) else { return }
+        let w = bounds.width
+        let h = bounds.height
+        guard w > 0, h > 0 else { return }
+        let r: CGFloat = 18
+        let full = bounds
+        let shape = CGPath(roundedRect: full, cornerWidth: r, cornerHeight: r, transform: nil)
+
+        func gradient(_ color: CGColor, _ stops: [(CGFloat, CGFloat)]) -> CGGradient? {
+            let cols = stops.map { color.copy(alpha: $0.1) ?? color }
+            return CGGradient(colorsSpace: space, colors: cols as CFArray, locations: stops.map { $0.0 })
+        }
+
+        ctx.saveGState()
+        ctx.addPath(shape)
+        ctx.clip()
+
+        // 底部压暗
+        if let g = gradient(CGColor(red: 0, green: 0, blue: 0, alpha: 1), [(0, 0.08), (0.28, 0)]) {
+            ctx.drawLinearGradient(g, start: CGPoint(x: w / 2, y: 0), end: CGPoint(x: w / 2, y: h),
+                                   options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
+        }
+        // 顶部斜向反光：白色，从左上边缘往右下淡出
+        if let g = gradient(CGColor(red: 1, green: 1, blue: 1, alpha: 1), [(0, 0.22), (0.5, 0.22 * 0.35), (1, 0)]) {
+            ctx.drawLinearGradient(g, start: CGPoint(x: w * 0.25, y: h), end: CGPoint(x: w * 0.75, y: h * 0.45),
+                                   options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
+        }
+        // 左上角柔光
+        if let g = gradient(CGColor(red: 1, green: 1, blue: 1, alpha: 1), [(0, 0.09), (1, 0)]) {
+            let center = CGPoint(x: w * 0.20, y: h)
+            ctx.drawRadialGradient(g, startCenter: center, startRadius: 0,
+                                   endCenter: center, endRadius: w * 0.60, options: [])
+        }
+        // 内圈 1pt 高光边：左上最亮，向右下变暗
+        if let g = gradient(CGColor(red: 1, green: 1, blue: 1, alpha: 1), [(0, 0.10), (0.55, 0.15), (1, 0.44)]) {
+            ctx.saveGState()
+            let inset: CGFloat = 0.5
+            let ring = CGPath(roundedRect: full.insetBy(dx: inset, dy: inset),
+                              cornerWidth: r - inset, cornerHeight: r - inset, transform: nil)
+            ctx.addPath(ring)
+            ctx.setLineWidth(1.0)
+            ctx.replacePathWithStrokedPath()
+            ctx.clip()
+            ctx.drawLinearGradient(g, start: CGPoint(x: w * 0.725, y: 0), end: CGPoint(x: w * 0.275, y: h),
+                                   options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
+            ctx.restoreGState()
+        }
+        // 高光边内侧的淡暗线，衬出玻璃厚度
+        if let g = gradient(CGColor(red: 0, green: 0, blue: 0, alpha: 1), [(0, 0.06), (0.55, 0.027), (1, 0.015)]) {
+            ctx.saveGState()
+            let inset: CGFloat = 1.25
+            let ring = CGPath(roundedRect: full.insetBy(dx: inset, dy: inset),
+                              cornerWidth: r - inset, cornerHeight: r - inset, transform: nil)
+            ctx.addPath(ring)
+            ctx.setLineWidth(0.5)
+            ctx.replacePathWithStrokedPath()
+            ctx.clip()
+            ctx.drawLinearGradient(g, start: CGPoint(x: w / 2, y: 0), end: CGPoint(x: w / 2, y: h),
+                                   options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
+            ctx.restoreGState()
+        }
+        ctx.restoreGState()
+
+        // 最外缘一条很淡的暗线，亮背景上也能看清卡片边界
+        let outerInset: CGFloat = 0.25
+        let outerRing = CGPath(roundedRect: full.insetBy(dx: outerInset, dy: outerInset),
+                               cornerWidth: r - outerInset, cornerHeight: r - outerInset, transform: nil)
+        ctx.addPath(outerRing)
+        ctx.setLineWidth(0.5)
+        ctx.setStrokeColor(CGColor(red: 0, green: 0, blue: 0, alpha: 0.10))
+        ctx.strokePath()
     }
 }
 

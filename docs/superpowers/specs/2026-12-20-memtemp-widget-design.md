@@ -61,6 +61,8 @@
 ## 界面
 
 - NSGlassEffectView（macOS 26 Liquid Glass，clear 风格）圆角 18，约 232×112 pt；玻璃层 `alphaValue = 0.6`，白字和线条画在上面一层不透明视图里；容器固定深色外观（darkAqua），`labelColor` 等语义色解析成白色，不随系统明暗切换
+- 玻璃上面再叠一层静态 CoreGraphics 装饰 GlassDecorView（只画一次）：内圈 1 pt 白色渐变高光边（左上最亮 0.44 → 右下 0.10）、顶部斜向反光（0.22 起）、左上径向柔光（0.09）、底部压暗（0.08）、高光边内侧淡暗线（0.06）、最外缘淡暗线（0.10），做出玻璃厚度和反光。调研过 NSGlassEffectView 内部：`.clear` 原生是 blur 9.44 + 边缘折射（20 pt）+ 5% 白色面 + 白色 key-fill 高光 + 阴影，`alphaValue` 会把它们整体压暗，所以用装饰层补回高光；`.regular`（35% 黑面 + 39.2 bleed）实测发暗发灰，不用；私有 API（CASDF / CAPortalLayer 等）不碰
+- 白底模式：点卡片切换。切白底时隐藏玻璃和装饰层，垫一层纯白圆角底（r 18），容器外观切 aqua，语义色变黑字、图标重建；进度条蓝 / 绿 / 红不变。再点切回玻璃
 - 内存行：memorychip 图标 + 「内存」+ `12.3 / 16 GB` 大号等宽数字 + 右侧 `77%`，下方 4 pt 胶囊进度条
 - 温度行：thermometer.medium 图标 + 「CPU 温度」+ `42°C`，进度条按 0–100°C
 - 底部：60 秒迷你折线，左右各一条（内存 / 温度），1.5 pt 线 + 淡渐变填充，无坐标轴
@@ -71,20 +73,21 @@
 ## 行为
 
 - NSPanel：无边框、nonactivatingPanel（canBecomeKey / canBecomeMain = false）
-- 层级：`CGWindowLevelForKey(.desktopIconWindow) - 1`（桌面图标之下、壁纸之上、普通窗口之下）；在 Finder 的全屏桌面窗口下面，所以收不到鼠标点击
+- 层级：`CGWindowLevelForKey(.desktopIconWindow) - 1`（桌面图标之下、壁纸之上、普通窗口之下）；在 Finder 的全屏桌面窗口下面，收不到鼠标点击，点击会穿透给 Finder 桌面
 - collectionBehavior：canJoinAllSpaces、stationary、ignoresCycle
 - 1 s Timer（tolerance 0.2 s，common modes），启动立即采一次；之后温度每 tick 轮询 1 个传感器
 - 屏幕休眠 / 锁屏暂停定时器，唤醒 / 解锁清空缓冲重新开始
 - 位置固定在主屏右上角（visibleFrame 内缩 16 pt），不可拖动；屏幕参数变化（分辨率、显示器）时重新贴回右上角
-- 不抢焦点、无鼠标交互；停掉用 `./install.sh uninstall` 或 `launchctl bootout gui/$(id -u)/local.memtemp.widget`
+- 不抢焦点；点击切换用 `NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown])` 全局监听（鼠标事件不需要辅助功能权限），`NSEvent.mouseLocation` 落在 panel.frame 内就切换玻璃 / 白底；休眠 / 锁屏暂停期间忽略
+- 停掉用 `./install.sh uninstall` 或 `launchctl bootout gui/$(id -u)/local.memtemp.widget`
 - 安装与自启：`./install.sh` 构建后把 app 拷到 ~/Applications/MemTempWidget.app，写 ~/Library/LaunchAgents/local.memtemp.widget.plist（RunAtLoad + KeepAlive SuccessfulExit=false，Aqua 会话）并 bootstrap；登录自动启动，崩溃或被 kill 自动拉起。Info.plist 加 LSMultipleInstancesProhibited 防重复实例
 
 ## 验收
 
 1. `./test.sh` 全绿；`./build.sh` 产出 `build/MemTempWidget.app`
 2. `--dump` 输出的内存值与 vm_stat 公式一致，温度在 20–100°C 合理范围
-3. `footprint` 物理内存 ≤ 40 MB；`top` 采 1 分钟 CPU 均值 ≤ 0.3%（实测 ~0.28%）；ps 无子进程
-4. 截屏目检：卡片清晰好看；连续观察折线每秒在动
+3. `footprint` 物理内存 ≤ 40 MB（实测 15 MB）；`top` 采 1 分钟 CPU 均值 ≤ 0.3%（实测 ~0.26%）；ps 无子进程
+4. 截屏目检：卡片清晰好看（玻璃态有高光边和反光，白底态白底黑字）；连续观察折线每秒在动；点卡片能在玻璃 / 白底之间切换
 5. 启动后固定在主屏右上角，窗口层级在桌面图标层之下；Dock 无图标
 
 ## 风险
