@@ -1,0 +1,89 @@
+# 内存 / 温度桌面挂件设计
+
+2026-12-20
+
+## 目标
+
+一张贴在桌面上的小卡片，实时显示内存占用和 CPU 温度，附 60 秒趋势。个人自用，本机 Apple M5 / 16 GB / macOS 26.7.3。
+
+## 需求
+
+- 显示：内存已用 / 总量 / 百分比，CPU 温度，各一条进度条，底部两条 60 秒迷你折线
+- 形态：贴在桌面的悬浮卡片；拖动改位置并记住；右键退出
+- 美观简约
+- 零副作用：不抢焦点，无 Dock / Cmd-Tab / 菜单栏图标，无子进程、无网络、无 root、无辅助功能权限
+- 资源：常驻物理内存 ≤ 40 MB，CPU 均值 < 0.2%
+- 启动快、刷新快（1 s）
+
+## 数据来源（本机已实测）
+
+### 内存
+
+`host_statistics64(HOST_VM_INFO64)`，与活动监视器同口径：
+
+    used = (active + inactive + speculative + wire + compressor − purgeable − external) × page_size
+         = App + 联动 + 压缩
+
+本机实测 12.29 GiB / 16 GiB，与活动监视器「已使用内存」一致。总量 `sysctlbyname("hw.memsize")`，页大小 `host_page_size`（16 KiB）。单次约 2–3 µs。
+
+注意：六个 bucket 加起来比 `hw.memsize` 少约 0.6 GB，不能用 `total − (free + cached)` 的算法。
+
+### 温度
+
+私有 HID 接口：`IOHIDEventSystemClientCreate` → `IOHIDEventSystemClientCopyServices`，筛 usage page 0xff00 / usage 5，`IOHIDServiceClientCopyEvent(type 15)` + `IOHIDEventGetFloatValue(15 << 16)`。取名字含 `tdie` 的传感器（本机 PMU tdie1..14、PMU2 tdie1..10，约 40–42°C），过滤 10–120°C（本机有个 −22°C 的垃圾值），主数字取最高值。符号用 dlopen/dlsym 取，不需要 root。
+
+不用 powermetrics：M5 上无 smc 采样器，提权也只有功耗 / 压力，没有度数。
+
+### 明确不做
+
+- WidgetKit 小组件（一天只刷新 40–70 次，做不了实时）
+- Electron / Tauri / Übersicht（内存开销或维护问题）
+- 活动监视器没有数据出口，不依赖它
+
+## 实现结构
+
+纯 Swift + AppKit，无第三方依赖，swiftc 编译（本机只有命令行工具，无完整 Xcode）。
+
+    Sources/
+      Model.swift          数据结构、环形缓冲、纯函数（阈值、格式化、折线坐标）
+      MemorySampler.swift  内存采样
+      TempSampler.swift    温度采样（HID 读取 + 纯过滤函数）
+      CardView.swift       卡片绘制
+      AppDelegate.swift    窗口、定时器、位置记忆、休眠暂停、右键菜单
+      main.swift           入口（支持 --dump 打印一次采样后退出）
+    Tests/main.swift       无依赖断言测试
+    build.sh               编译 + 组装 MemTempWidget.app + ad-hoc 签名
+    test.sh                编译并跑测试
+
+## 界面
+
+- 深色毛玻璃圆角卡片，约 232×112 pt，连续圆角 14，白 8% 细描边
+- 内存行：memorychip 图标 + 「内存」+ `12.3 / 16 GB` 大号等宽数字 + 右侧 `77%`，下方 4 pt 胶囊进度条
+- 温度行：thermometer.medium 图标 + 「CPU 温度」+ `42°C`，进度条按 0–100°C
+- 底部：60 秒迷你折线，左右各一条（内存 / 温度），1.5 pt 线 + 淡渐变填充，无坐标轴
+- 刻度：内存 0–100% 固定；温度动态，最小跨度 10°C，上下各留 1°C
+- 颜色：正常青蓝（内存）/ 绿（温度）；内存 > 85% 或温度 ≥ 80°C 转橙红；读不到温度显示 `--°C`
+- 首次出现在主屏右上角（visibleFrame 内缩 16 pt）
+
+## 行为
+
+- NSPanel：无边框、nonactivatingPanel（canBecomeKey / canBecomeMain = false）
+- 层级：`CGWindowLevelForKey(.desktopIconWindow) + 1`（桌面图标之上、普通窗口之下）
+- collectionBehavior：canJoinAllSpaces、stationary、ignoresCycle
+- 1 s Timer（tolerance 0.2 s，common modes），启动立即采一次
+- 屏幕休眠 / 锁屏暂停定时器，唤醒 / 解锁清空缓冲重新开始
+- 位置存 UserDefaults（origin），启动时夹回可见屏幕
+- 右键菜单：退出
+- 不抢焦点：鼠标只用于拖动 / 右键
+
+## 验收
+
+1. `./test.sh` 全绿；`./build.sh` 产出 `build/MemTempWidget.app`
+2. `--dump` 输出的内存值与 vm_stat 公式一致，温度在 20–100°C 合理范围
+3. `footprint` 物理内存 ≤ 40 MB；`top` 采 1 分钟 CPU 均值 < 0.2%；ps 无子进程
+4. 截屏目检：卡片清晰好看；连续观察折线每秒在动
+5. 拖动后重启位置恢复；右键可退出；Dock 无图标
+
+## 风险
+
+温度走私有 HID 接口，未来 macOS 升级可能失效 → 显示 `--°C`，内存部分不受影响。
