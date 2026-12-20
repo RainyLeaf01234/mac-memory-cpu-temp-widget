@@ -45,7 +45,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false
         panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
-        if ProcessInfo.processInfo.environment["MEMTEMP_FLOAT"] == "1" {
+        if ProcessInfo.processInfo.environment["MEMCPUTEMP_FLOAT"] == "1" {
             panel.level = .floating // 仅用于截屏验证
         } else {
             // 桌面图标层（Finder 桌面窗口）下面，有桌面图标时图标会压在卡片上

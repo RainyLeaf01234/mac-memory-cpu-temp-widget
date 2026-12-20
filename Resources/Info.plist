@@ -3,11 +3,11 @@
 <plist version="1.0">
 <dict>
     <key>CFBundleIdentifier</key>
-    <string>local.memtemp.widget</string>
+    <string>local.memorycputempwidget</string>
     <key>CFBundleName</key>
-    <string>MemTempWidget</string>
+    <string>MemoryCPUTempWidget</string>
     <key>CFBundleExecutable</key>
-    <string>MemTempWidget</string>
+    <string>MemoryCPUTempWidget</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleVersion</key>
