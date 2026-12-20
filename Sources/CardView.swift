@@ -1,0 +1,178 @@
+import AppKit
+
+final class CardBackgroundView: NSVisualEffectView {
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        material = .hudWindow
+        blendingMode = .behindWindow
+        state = .active
+        appearance = NSAppearance(named: .darkAqua)
+        wantsLayer = true
+        layer?.cornerRadius = 14
+        layer?.cornerCurve = .continuous
+        layer?.masksToBounds = true
+        layer?.borderWidth = 1
+        layer?.borderColor = NSColor(white: 1, alpha: 0.08).cgColor
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+}
+
+final class CardView: NSView {
+    static let cardSize = NSSize(width: 232, height: 112)
+    static let sparklineCapacity = 60
+
+    var samples: [MetricsSample] = [] {
+        didSet { needsDisplay = true }
+    }
+
+    override var isFlipped: Bool { true }
+
+    private let textPrimary = NSColor(white: 1, alpha: 0.95)
+    private let textSecondary = NSColor(white: 1, alpha: 0.55)
+    private let trackColor = NSColor(white: 1, alpha: 0.10)
+    private let accentMemory = NSColor(calibratedRed: 0.31, green: 0.64, blue: 1.0, alpha: 1.0)
+    private let accentTemp = NSColor(calibratedRed: 0.27, green: 0.85, blue: 0.52, alpha: 1.0)
+    private let accentHot = NSColor(calibratedRed: 1.0, green: 0.42, blue: 0.28, alpha: 1.0)
+
+    override func rightMouseDown(with event: NSEvent) {
+        let menu = NSMenu()
+        let item = NSMenuItem(title: "退出", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
+        item.target = NSApp
+        menu.addItem(item)
+        NSMenu.popUpContextMenu(menu, with: event, for: self)
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        super.draw(dirtyRect)
+        let pad: CGFloat = 14
+        let contentW = bounds.width - pad * 2
+
+        let latest = samples.last
+        let memFraction = latest?.memoryFraction ?? 0
+        let temp = latest?.temperatureC
+        let memHigh = Thresholds.isMemoryHigh(memFraction)
+        let tempHigh = temp.map(Thresholds.isTemperatureHigh) ?? false
+
+        // 内存行
+        let memUsage = latest.map { formatMemoryUsage(used: $0.memoryUsed, total: $0.memoryTotal) }
+        drawRow(
+            icon: "memorychip",
+            label: "内存",
+            value: memUsage?.value ?? "-- / -- GB",
+            rightText: memUsage?.percent ?? "--%",
+            rightColor: memHigh ? accentHot : textPrimary,
+            lineY: 10
+        )
+        drawBar(rect: CGRect(x: pad, y: 33, width: contentW, height: 4), fraction: memFraction, color: memHigh ? accentHot : accentMemory)
+
+        // 温度行
+        drawRow(
+            icon: "thermometer.medium",
+            label: "CPU 温度",
+            value: formatTemperature(temp),
+            rightText: "",
+            rightColor: textPrimary,
+            lineY: 44
+        )
+        drawBar(rect: CGRect(x: pad, y: 67, width: contentW, height: 4), fraction: temp.map(temperatureFraction) ?? 0, color: tempHigh ? accentHot : accentTemp)
+
+        // 趋势区
+        let sparkY: CGFloat = 78
+        let sparkH: CGFloat = 22
+        let gap: CGFloat = 10
+        let halfW = (contentW - gap) / 2
+        let memRect = CGRect(x: pad, y: sparkY, width: halfW, height: sparkH)
+        let tempRect = CGRect(x: pad + halfW + gap, y: sparkY, width: halfW, height: sparkH)
+
+        let padCount = max(0, Self.sparklineCapacity - samples.count)
+        let memValues: [Double?] = Array(repeating: nil, count: padCount) + samples.map { $0.memoryFraction }
+        let tempValues: [Double?] = Array(repeating: nil, count: padCount) + samples.map { $0.temperatureC }
+        let tempRange = Sparkline.dynamicRange(for: tempValues.compactMap { $0 })
+
+        drawSparkline(values: memValues, range: 0...1, rect: memRect, color: memHigh ? accentHot : accentMemory)
+        drawSparkline(values: tempValues, range: tempRange, rect: tempRect, color: tempHigh ? accentHot : accentTemp)
+    }
+
+    private func drawRow(icon: String, label: String, value: String, rightText: String, rightColor: NSColor, lineY: CGFloat) {
+        let lineH: CGFloat = 20
+        var x: CGFloat = 14
+
+        if let image = symbol(icon, pointSize: 11, color: textSecondary) {
+            let size = image.size
+            image.draw(in: CGRect(x: x, y: lineY + (lineH - size.height) / 2, width: size.width, height: size.height))
+            x += size.width + 5
+        }
+
+        let labelAttr = NSAttributedString(string: label, attributes: [
+            .font: NSFont.systemFont(ofSize: 11, weight: .medium),
+            .foregroundColor: textSecondary,
+        ])
+        let labelSize = labelAttr.size()
+        labelAttr.draw(at: CGPoint(x: x, y: lineY + (lineH - labelSize.height) / 2))
+        x += labelSize.width + 10
+
+        let valueAttr = NSAttributedString(string: value, attributes: [
+            .font: NSFont.monospacedDigitSystemFont(ofSize: 15, weight: .semibold),
+            .foregroundColor: textPrimary,
+        ])
+        let valueSize = valueAttr.size()
+        valueAttr.draw(at: CGPoint(x: x, y: lineY + (lineH - valueSize.height) / 2))
+
+        if !rightText.isEmpty {
+            let rightAttr = NSAttributedString(string: rightText, attributes: [
+                .font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .semibold),
+                .foregroundColor: rightColor,
+            ])
+            let rightSize = rightAttr.size()
+            rightAttr.draw(at: CGPoint(x: bounds.width - 14 - rightSize.width, y: lineY + (lineH - rightSize.height) / 2))
+        }
+    }
+
+    private func drawBar(rect: CGRect, fraction: Double, color: NSColor) {
+        let radius = rect.height / 2
+        trackColor.setFill()
+        NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius).fill()
+
+        let f = CGFloat(min(max(fraction, 0), 1))
+        let fillW = rect.width * f
+        guard fillW > 0.5 else { return }
+        color.setFill()
+        let fillRect = CGRect(x: rect.minX, y: rect.minY, width: max(fillW, rect.height), height: rect.height)
+        NSBezierPath(roundedRect: fillRect, xRadius: radius, yRadius: radius).fill()
+    }
+
+    private func drawSparkline(values: [Double?], range: ClosedRange<Double>, rect: CGRect, color: NSColor) {
+        for seg in Sparkline.segments(values: values, range: range, in: rect) where seg.count >= 2 {
+            let fill = NSBezierPath()
+            fill.move(to: CGPoint(x: seg[0].x, y: rect.maxY))
+            for p in seg { fill.line(to: p) }
+            fill.line(to: CGPoint(x: seg[seg.count - 1].x, y: rect.maxY))
+            fill.close()
+            NSGraphicsContext.saveGraphicsState()
+            fill.addClip()
+            if let gradient = NSGradient(starting: color.withAlphaComponent(0.22), ending: color.withAlphaComponent(0.0)) {
+                gradient.draw(in: fill.bounds, angle: 90) // 翻转视图里方向反了就把 90 改成 -90
+            }
+            NSGraphicsContext.restoreGraphicsState()
+
+            let line = NSBezierPath()
+            line.move(to: seg[0])
+            for p in seg.dropFirst() { line.line(to: p) }
+            line.lineWidth = 1.5
+            line.lineCapStyle = .round
+            line.lineJoinStyle = .round
+            color.setStroke()
+            line.stroke()
+        }
+    }
+
+    private func symbol(_ name: String, pointSize: CGFloat, color: NSColor) -> NSImage? {
+        guard let base = NSImage(systemSymbolName: name, accessibilityDescription: nil) else { return nil }
+        let config = NSImage.SymbolConfiguration(pointSize: pointSize, weight: .medium)
+            .applying(NSImage.SymbolConfiguration(paletteColors: [color]))
+        return base.withSymbolConfiguration(config)
+    }
+}
