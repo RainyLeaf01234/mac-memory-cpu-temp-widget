@@ -13,6 +13,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var tempSampler: TempSampler?
     private var timer: Timer?
     private var clickMonitor: Any?
+    private var whiteModeTimer: Timer?
+    private static let whiteModeDuration: TimeInterval = 4.0
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         tempSampler = TempSampler()
@@ -73,8 +75,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func handleGlobalClick() {
         guard timer != nil, panel.frame.contains(NSEvent.mouseLocation) else { return }
-        backgroundView.setWhiteMode(!backgroundView.isWhiteMode)
+        setWhiteMode(!backgroundView.isWhiteMode)
+    }
+
+    // 白底只是临时亮一下，几秒后自动切回玻璃
+    private func setWhiteMode(_ on: Bool) {
+        whiteModeTimer?.invalidate()
+        whiteModeTimer = nil
+        backgroundView.setWhiteMode(on)
         cardView.needsDisplay = true
+        guard on else { return }
+        let t = Timer(timeInterval: Self.whiteModeDuration, repeats: false) { [weak self] _ in
+            self?.setWhiteMode(false)
+        }
+        t.tolerance = 0.1
+        RunLoop.main.add(t, forMode: .common)
+        whiteModeTimer = t
     }
 
     private func topRightOrigin(for size: NSSize) -> NSPoint {
@@ -121,6 +137,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func pause() {
+        setWhiteMode(false)
         stopTimer()
     }
 
