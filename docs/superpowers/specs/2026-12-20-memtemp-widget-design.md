@@ -78,7 +78,7 @@
 - 1 s Timer（tolerance 0.2 s，common modes），启动立即采一次；之后温度每 tick 轮询 1 个传感器
 - 屏幕休眠 / 锁屏暂停定时器，唤醒 / 解锁清空缓冲重新开始
 - 位置固定在主屏右上角（visibleFrame 内缩 16 pt），不可拖动；屏幕参数变化（分辨率、显示器）时重新贴回右上角
-- 不抢焦点；点击切换用 `NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown])` 全局监听（鼠标事件不需要辅助功能权限），`NSEvent.mouseLocation` 落在 panel.frame 内就切换玻璃 / 白底；休眠 / 锁屏暂停期间忽略
+- 不抢焦点；点击切换用 `NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown])` 全局监听（鼠标事件不需要辅助功能权限），只处理 `clickCount == 1` 的单击（双击 / 三击的后几下也各是一次 leftMouseDown，不滤掉会连切两次把切换抵消），`NSEvent.mouseLocation` 落在 panel.frame 内就切换玻璃 / 白底；休眠 / 锁屏暂停期间忽略
 - 停掉用 `./install.sh uninstall` 或 `launchctl bootout gui/$(id -u)/local.memtemp.widget`
 - 安装与自启：`./install.sh` 构建后把 app 拷到 ~/Applications/MemTempWidget.app，写 ~/Library/LaunchAgents/local.memtemp.widget.plist（RunAtLoad + KeepAlive SuccessfulExit=false，Aqua 会话）并 bootstrap；登录自动启动，崩溃或被 kill 自动拉起。Info.plist 加 LSMultipleInstancesProhibited 防重复实例
 

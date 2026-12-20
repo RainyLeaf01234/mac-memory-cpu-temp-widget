@@ -64,7 +64,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     // 卡片在 Finder 桌面窗口下面收不到鼠标事件，用全局监听感知点击（鼠标事件不需要辅助功能权限）
     private func installClickMonitor() {
-        clickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown]) { [weak self] _ in
+        clickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown]) { [weak self] event in
+            // 只认单击的第一下：双击 / 连点的后几下也会作为 leftMouseDown 进来，连切两次白底只闪一下，看着像没反应
+            guard event.clickCount == 1 else { return }
             self?.handleGlobalClick()
         }
     }
