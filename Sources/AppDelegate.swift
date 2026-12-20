@@ -14,7 +14,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var timer: Timer?
     private var clickMonitor: Any?
     private var whiteModeTimer: Timer?
-    private static let whiteModeDuration: TimeInterval = 4.0
+    private static let whiteModeDuration: TimeInterval = 3.0
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         tempSampler = TempSampler()
