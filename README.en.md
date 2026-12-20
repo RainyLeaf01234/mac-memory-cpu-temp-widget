@@ -4,11 +4,11 @@
 
 A tiny memory / temperature card that sits on your desktop. Shows memory usage, CPU temperature, progress bars and a 60-second trend line.
 
-![Desktop view](assets/screenshot.png)
+![Desktop view](assets/screenshot-en.png)
 
 Click the card and it flips to black-on-white for 3 seconds, then switches back:
 
-![Click demo](assets/demo.gif)
+![Click demo](assets/demo-en.gif)
 
 (The pictures are real desktop captures; the readings on the card are simulated.)
 
