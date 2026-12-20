@@ -30,7 +30,7 @@
 
 ### 温度
 
-只读 AppleSMC（`IOKit`，`IOServiceOpen("AppleSMC")` + `IOConnectCallStructMethod(selector 2)`，不需要 root）：启动时在后台枚举一次 4 字符 key（约 0.45 秒，本机 2432 个），筛出 CPU 核心传感器（`T` 开头、第二字符 `p`/`e`、第三字符不是 `D`，排除 M1 的 `TpD*` 供电芯片键；本机 M5 是 14 个 `Tp*` + 4 个 `Te*`，全部 `flt ` / 4 字节），缓存类型和长度。之后每秒读一遍全部 CPU key（`flt ` 小端 Float32 / `sp78` 大端 Int16/256），过滤 10–120°C，取最高值。18 个 key 全读约 0.25 ms CPU / 3.5 ms 墙钟，没有轮询滞后。
+只读 AppleSMC（`IOKit`，`IOServiceOpen("AppleSMC")` + `IOConnectCallStructMethod(selector 2)`，不需要 root）：启动时在后台枚举一次 4 字符 key（约 0.45 秒，本机 2432 个），筛出 CPU 核心传感器（`T` 开头、第二字符 `p`/`e`、第三字符不是 `D`，排除 M1 的 `TpD*` 供电芯片键；本机 M5 是 14 个 `Tp*` + 4 个 `Te*`，全部 `flt ` / 4 字节），缓存类型和长度。之后每秒读取全部已发现的 CPU 传感器 key（`flt ` 小端 Float32 / `sp78` 大端 Int16/256），过滤 10–120°C，显示有效传感器中的最高读数。18 个 key 全读实测约 0.25 ms CPU / 3.5 ms 墙钟。
 
 SMC 读不到时退回原来的 HID 接口兜底：`IOHIDEventSystemClientCreate` → `IOHIDEventSystemClientCopyServices`，筛 usage page 0xff00 / usage 5，`IOHIDServiceClientCopyEvent(type 15)` + `IOHIDEventGetFloatValue(15 << 16)`，取名字含 `tdie` 的传感器（本机 24 个：PMU tdie1..14、PMU2 tdie1..10），符号用 dlopen/dlsym 取。每个传感器的 CopyEvent 是一次同步 IPC（墙钟 ~0.8 ms、CPU ~0.05 ms），24 个全读一次要 ~20 ms，所以兜底时首次全量扫描后每 tick 只轮询 1 个传感器（~24 s 转完一轮），显示最近一次有效读数的最大值。休眠唤醒时重开 SMC 连接（已缓存的 key 不变）。
 
