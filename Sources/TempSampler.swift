@@ -36,9 +36,11 @@ final class TempSampler {
     private let client: CFTypeRef
     private let copyEvent: CopyEventFn
     private let getFloatValue: GetFloatValueFn
-    private let dieServices: [(name: String, service: CFTypeRef)]
-    private let fallbackServices: [(name: String, service: CFTypeRef)]
-    private let retainedServices: CFArray // 保活，避免 dieServices/fallbackServices 里的引用悬垂
+    private let activeServices: [(name: String, service: CFTypeRef)]
+    private let retainedServices: CFArray // 保活，避免 activeServices 里的引用悬垂
+    private var cached: [Double?]
+    private var cursor = 0
+    private var didInitialSweep = false
 
     init?() {
         guard let handle = dlopen("/System/Library/Frameworks/IOKit.framework/IOKit", RTLD_NOW) else { return nil }
@@ -81,20 +83,30 @@ final class TempSampler {
             all.append(entry)
             if TempFilter.isDieName(name) { die.append(entry) }
         }
-        self.dieServices = die
-        self.fallbackServices = all
+        let active = die.isEmpty ? all : die
+        self.activeServices = active
+        self.cached = Array(repeating: nil, count: active.count)
     }
 
+    // 每个传感器的 CopyEvent 是一次 ~0.8 ms 的同步 IPC，24 个全读每秒要 ~20 ms；
+    // 首次全量，之后每 tick 只读 1 个（约 24 s 转完一轮），返回各传感器最近一次有效读数的最大值。
     func sample() -> Double? {
-        let services = !dieServices.isEmpty ? dieServices : fallbackServices
+        let services = activeServices
         guard !services.isEmpty else { return nil }
-        var readings: [(name: String, celsius: Double)] = []
-        readings.reserveCapacity(services.count)
-        for entry in services {
-            guard let event = copyEvent(entry.service, Self.temperatureEventType, nil, 0)?.takeRetainedValue() else { continue }
-            let value = getFloatValue(event, Self.temperatureField)
-            readings.append((entry.name, value))
+        if didInitialSweep {
+            let i = cursor
+            cursor = (i + 1) % services.count
+            cached[i] = read(services[i].service)
+        } else {
+            didInitialSweep = true
+            for i in services.indices { cached[i] = read(services[i].service) }
         }
-        return dieServices.isEmpty ? TempFilter.maxAnyTemperature(readings) : TempFilter.maxDieTemperature(readings)
+        return cached.compactMap { $0 }.max()
+    }
+
+    private func read(_ service: CFTypeRef) -> Double? {
+        guard let event = copyEvent(service, Self.temperatureEventType, nil, 0)?.takeRetainedValue() else { return nil }
+        let value = getFloatValue(event, Self.temperatureField)
+        return TempFilter.isValid(value) ? value : nil
     }
 }

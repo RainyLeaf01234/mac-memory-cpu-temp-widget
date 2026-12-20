@@ -37,6 +37,27 @@ final class CardView: NSView {
     private let accentTemp = NSColor(calibratedRed: 0.27, green: 0.85, blue: 0.52, alpha: 1.0)
     private let accentHot = NSColor(calibratedRed: 1.0, green: 0.42, blue: 0.28, alpha: 1.0)
 
+    private static let pad: CGFloat = 14
+    private static let lineHeight: CGFloat = 20
+
+    // SF Symbol 构建和静态文案都很贵（每帧重建约 2.7 ms），缓存一次即可
+    private lazy var memoryIcon = symbol("memorychip", pointSize: 11, color: textSecondary)
+    private lazy var temperatureIcon = symbol("thermometer.medium", pointSize: 11, color: textSecondary)
+    private lazy var labelMemory = NSAttributedString(string: "内存", attributes: [
+        .font: NSFont.systemFont(ofSize: 11, weight: .medium),
+        .foregroundColor: textSecondary,
+    ])
+    private lazy var labelTemperature = NSAttributedString(string: "CPU 温度", attributes: [
+        .font: NSFont.systemFont(ofSize: 11, weight: .medium),
+        .foregroundColor: textSecondary,
+    ])
+    private lazy var labelMemorySize = labelMemory.size()
+    private lazy var labelTemperatureSize = labelTemperature.size()
+    private lazy var valueFont = NSFont.monospacedDigitSystemFont(ofSize: 15, weight: .semibold)
+    private lazy var rightFont = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .semibold)
+    private lazy var valueTextHeight = NSAttributedString(string: "0", attributes: [.font: valueFont]).size().height
+    private lazy var rightTextHeight = NSAttributedString(string: "0", attributes: [.font: rightFont]).size().height
+
     override func rightMouseDown(with event: NSEvent) {
         let menu = NSMenu()
         let item = NSMenuItem(title: "退出", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
@@ -47,7 +68,7 @@ final class CardView: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
-        let pad: CGFloat = 14
+        let pad = Self.pad
         let contentW = bounds.width - pad * 2
 
         let latest = samples.last
@@ -59,8 +80,9 @@ final class CardView: NSView {
         // 内存行
         let memUsage = latest.map { formatMemoryUsage(used: $0.memoryUsed, total: $0.memoryTotal) }
         drawRow(
-            icon: "memorychip",
-            label: "内存",
+            icon: memoryIcon,
+            label: labelMemory,
+            labelSize: labelMemorySize,
             value: memUsage?.value ?? "-- / -- GB",
             rightText: memUsage?.percent ?? "--%",
             rightColor: memHigh ? accentHot : textPrimary,
@@ -70,8 +92,9 @@ final class CardView: NSView {
 
         // 温度行
         drawRow(
-            icon: "thermometer.medium",
-            label: "CPU 温度",
+            icon: temperatureIcon,
+            label: labelTemperature,
+            labelSize: labelTemperatureSize,
             value: formatTemperature(temp),
             rightText: "",
             rightColor: textPrimary,
@@ -96,38 +119,33 @@ final class CardView: NSView {
         drawSparkline(values: tempValues, range: tempRange, rect: tempRect, color: tempHigh ? accentHot : accentTemp)
     }
 
-    private func drawRow(icon: String, label: String, value: String, rightText: String, rightColor: NSColor, lineY: CGFloat) {
-        let lineH: CGFloat = 20
-        var x: CGFloat = 14
+    private func drawRow(icon: NSImage?, label: NSAttributedString, labelSize: CGSize, value: String, rightText: String, rightColor: NSColor, lineY: CGFloat) {
+        let pad = Self.pad
+        let lineH = Self.lineHeight
+        var x = pad
 
-        if let image = symbol(icon, pointSize: 11, color: textSecondary) {
+        if let image = icon {
             let size = image.size
             image.draw(in: CGRect(x: x, y: lineY + (lineH - size.height) / 2, width: size.width, height: size.height))
             x += size.width + 5
         }
 
-        let labelAttr = NSAttributedString(string: label, attributes: [
-            .font: NSFont.systemFont(ofSize: 11, weight: .medium),
-            .foregroundColor: textSecondary,
-        ])
-        let labelSize = labelAttr.size()
-        labelAttr.draw(at: CGPoint(x: x, y: lineY + (lineH - labelSize.height) / 2))
+        label.draw(at: CGPoint(x: x, y: lineY + (lineH - labelSize.height) / 2))
         x += labelSize.width + 10
 
         let valueAttr = NSAttributedString(string: value, attributes: [
-            .font: NSFont.monospacedDigitSystemFont(ofSize: 15, weight: .semibold),
+            .font: valueFont,
             .foregroundColor: textPrimary,
         ])
-        let valueSize = valueAttr.size()
-        valueAttr.draw(at: CGPoint(x: x, y: lineY + (lineH - valueSize.height) / 2))
+        valueAttr.draw(at: CGPoint(x: x, y: lineY + (lineH - valueTextHeight) / 2))
 
         if !rightText.isEmpty {
             let rightAttr = NSAttributedString(string: rightText, attributes: [
-                .font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .semibold),
+                .font: rightFont,
                 .foregroundColor: rightColor,
             ])
             let rightSize = rightAttr.size()
-            rightAttr.draw(at: CGPoint(x: bounds.width - 14 - rightSize.width, y: lineY + (lineH - rightSize.height) / 2))
+            rightAttr.draw(at: CGPoint(x: bounds.width - pad - rightSize.width, y: lineY + (lineH - rightTextHeight) / 2))
         }
     }
 
@@ -154,7 +172,7 @@ final class CardView: NSView {
             NSGraphicsContext.saveGraphicsState()
             fill.addClip()
             if let gradient = NSGradient(starting: color.withAlphaComponent(0.22), ending: color.withAlphaComponent(0.0)) {
-                gradient.draw(in: fill.bounds, angle: 90) // 翻转视图里方向反了就把 90 改成 -90
+                gradient.draw(in: fill.bounds, angle: 90)
             }
             NSGraphicsContext.restoreGraphicsState()
 

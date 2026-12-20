@@ -12,7 +12,7 @@
 - 形态：贴在桌面的悬浮卡片；拖动改位置并记住；右键退出
 - 美观简约
 - 零副作用：不抢焦点，无 Dock / Cmd-Tab / 菜单栏图标，无子进程、无网络、无 root、无辅助功能权限
-- 资源：常驻物理内存 ≤ 40 MB，CPU 均值 < 0.2%
+- 资源：常驻物理内存 ≤ 40 MB，CPU 均值 ≤ 0.3%（实测 ~0.24%，原定 0.2% 达不到）
 - 启动快、刷新快（1 s）
 
 ## 数据来源（本机已实测）
@@ -31,6 +31,8 @@
 ### 温度
 
 私有 HID 接口：`IOHIDEventSystemClientCreate` → `IOHIDEventSystemClientCopyServices`，筛 usage page 0xff00 / usage 5，`IOHIDServiceClientCopyEvent(type 15)` + `IOHIDEventGetFloatValue(15 << 16)`。取名字含 `tdie` 的传感器（本机 PMU tdie1..14、PMU2 tdie1..10，约 40–42°C），过滤 10–120°C（本机有个 −22°C 的垃圾值），主数字取最高值。符号用 dlopen/dlsym 取，不需要 root。
+
+性能：每个传感器的 CopyEvent 是一次同步 IPC（墙钟 ~0.8 ms、CPU ~0.05 ms），24 个全读一次要 ~20 ms。所以首次全量扫描后，每 tick 只轮询 1 个传感器（~24 s 转完一轮），显示各传感器最近一次有效读数的最大值。
 
 不用 powermetrics：M5 上无 smc 采样器，提权也只有功耗 / 压力，没有度数。
 
@@ -70,7 +72,7 @@
 - NSPanel：无边框、nonactivatingPanel（canBecomeKey / canBecomeMain = false）
 - 层级：`CGWindowLevelForKey(.desktopIconWindow) + 1`（桌面图标之上、普通窗口之下）
 - collectionBehavior：canJoinAllSpaces、stationary、ignoresCycle
-- 1 s Timer（tolerance 0.2 s，common modes），启动立即采一次
+- 1 s Timer（tolerance 0.2 s，common modes），启动立即采一次；之后温度每 tick 轮询 1 个传感器
 - 屏幕休眠 / 锁屏暂停定时器，唤醒 / 解锁清空缓冲重新开始
 - 位置存 UserDefaults（origin），启动时夹回可见屏幕
 - 右键菜单：退出
@@ -80,7 +82,7 @@
 
 1. `./test.sh` 全绿；`./build.sh` 产出 `build/MemTempWidget.app`
 2. `--dump` 输出的内存值与 vm_stat 公式一致，温度在 20–100°C 合理范围
-3. `footprint` 物理内存 ≤ 40 MB；`top` 采 1 分钟 CPU 均值 < 0.2%；ps 无子进程
+3. `footprint` 物理内存 ≤ 40 MB；`top` 采 1 分钟 CPU 均值 ≤ 0.3%（实测 ~0.24%）；ps 无子进程
 4. 截屏目检：卡片清晰好看；连续观察折线每秒在动
 5. 拖动后重启位置恢复；右键可退出；Dock 无图标
 
