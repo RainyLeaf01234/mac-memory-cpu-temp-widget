@@ -1,12 +1,16 @@
 import AppKit
 
-final class CardBackgroundView: NSGlassEffectView {
+final class CardBackgroundView: NSView {
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
-        style = .clear
-        cornerRadius = 18
-        // 学原生桌面小组件：清透玻璃 + 白字，不随系统明暗切换
+        // 学原生桌面小组件：清透玻璃 + 白字，不随系统明暗切换；玻璃层减淡让壁纸更透出来
         appearance = NSAppearance(named: .darkAqua)
+        let glass = NSGlassEffectView(frame: bounds)
+        glass.style = .clear
+        glass.cornerRadius = 18
+        glass.alphaValue = 0.6
+        glass.autoresizingMask = [.width, .height]
+        addSubview(glass)
     }
 
     required init?(coder: NSCoder) {
