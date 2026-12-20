@@ -4,11 +4,15 @@
 
 ## 用法
 
-    ./build.sh
-    open build/MemTempWidget.app
+    ./install.sh
+
+装到 ~/Applications/MemTempWidget.app，并注册登录自启（~/Library/LaunchAgents/local.memtemp.widget.plist）。
+跑起来以后不用管：每次登录自动开，崩溃或被杀会自动拉起。改了代码重新跑一次 ./install.sh 就行。
 
 卡片出现在桌面右上角，按住拖动，右键退出，位置会记住。
-开机自启：系统设置 → 通用 → 登录项，把 build/MemTempWidget.app 加进去。
+右键退出是正常退出，本次登录不再拉起，下次登录照常启动。不想用了：
+
+    ./install.sh uninstall    # 停掉并删除程序和自启项
 
     ./test.sh    # 跑测试
     ./build/MemTempWidget.app/Contents/MacOS/MemTempWidget --dump    # 打印当前读数（内存和温度）
