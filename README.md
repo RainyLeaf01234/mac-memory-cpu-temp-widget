@@ -1,4 +1,4 @@
-# MemoryCPUTempWidget
+# MacMemoryCPUTempWidget
 
 贴在桌面上的内存 / 温度小卡片。显示内存占用、CPU 温度、进度条和 60 秒趋势线。
 
@@ -6,7 +6,7 @@
 
     ./install.sh
 
-装到 ~/Applications/MemoryCPUTempWidget.app，并注册登录自启（~/Library/LaunchAgents/local.memorycputempwidget.plist）。
+装到 ~/Applications/MacMemoryCPUTempWidget.app，并注册登录自启（~/Library/LaunchAgents/local.macmemorycputempwidget.plist）。
 跑起来以后不用管：每次登录自动开，崩溃或被杀会自动拉起。改了代码重新跑一次 ./install.sh 就行。
 
 卡片固定在桌面右上角，压在桌面图标下面（那位置有图标的话图标会盖在卡片上）。它自己收不到点击，靠全局鼠标监听感知：在卡片上点一下切成白底黑字，过 3 秒自动变回玻璃；白底时再点一下也能马上切回。
@@ -14,10 +14,10 @@
 
     ./install.sh uninstall    # 停掉并删除程序和自启项
 
-    launchctl bootout gui/$(id -u)/local.memorycputempwidget    # 只临时停掉，下次登录还会起来
+    launchctl bootout gui/$(id -u)/local.macmemorycputempwidget    # 只临时停掉，下次登录还会起来
 
     ./test.sh    # 跑测试
-    ./build/MemoryCPUTempWidget.app/Contents/MacOS/MemoryCPUTempWidget --dump    # 打印当前读数（内存和温度）
+    ./build/MacMemoryCPUTempWidget.app/Contents/MacOS/MacMemoryCPUTempWidget --dump    # 打印当前读数（内存和温度）
 
 ## 适用范围
 

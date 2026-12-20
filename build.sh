@@ -10,12 +10,12 @@ swiftc -O -swift-version 5 \
     Sources/CardView.swift \
     Sources/AppDelegate.swift \
     Sources/main.swift \
-    -o build/MemoryCPUTempWidget
+    -o build/MacMemoryCPUTempWidget
 
-APP=build/MemoryCPUTempWidget.app
+APP=build/MacMemoryCPUTempWidget.app
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS"
-cp build/MemoryCPUTempWidget "$APP/Contents/MacOS/MemoryCPUTempWidget"
+cp build/MacMemoryCPUTempWidget "$APP/Contents/MacOS/MacMemoryCPUTempWidget"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 codesign --force --sign - "$APP"
 echo "built $APP"

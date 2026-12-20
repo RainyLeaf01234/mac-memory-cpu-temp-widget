@@ -8,7 +8,7 @@
 
 **Tech Stack:** Swift 6.4 命令行编译器（`swiftc -swift-version 5`，只有 CLT，无完整 Xcode）、AppKit、CoreGraphics、Darwin。断言测试脚本（无 XCTest）。
 
-**Spec:** `docs/superpowers/specs/2026-12-20-memory-cpu-temp-widget-design.md`
+**Spec:** `docs/superpowers/specs/2026-12-20-mac-memory-cpu-temp-widget-design.md`
 
 ## Global Constraints
 
@@ -806,7 +806,7 @@ final class CardView: NSView {
 
 **Interfaces:**
 - Consumes: Task 1–4 全部
-- Produces: `AppDelegate`、`CardPanel`、`main.swift` 入口（支持 `--dump`）、`build.sh` → `build/MemoryCPUTempWidget.app`
+- Produces: `AppDelegate`、`CardPanel`、`main.swift` 入口（支持 `--dump`）、`build.sh` → `build/MacMemoryCPUTempWidget.app`
 
 - [ ] **Step 1: 写 `Sources/AppDelegate.swift`**
 
@@ -864,7 +864,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         panel.isMovableByWindowBackground = true
         panel.isReleasedWhenClosed = false
         panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
-        if ProcessInfo.processInfo.environment["MEMCPUTEMP_FLOAT"] == "1" {
+        if ProcessInfo.processInfo.environment["MACMEMCPUTEMP_FLOAT"] == "1" {
             panel.level = .floating // 仅用于截屏验证
         } else {
             panel.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) + 1)
@@ -972,11 +972,11 @@ app.run()
 <plist version="1.0">
 <dict>
     <key>CFBundleIdentifier</key>
-    <string>local.memorycputempwidget</string>
+    <string>local.macmemorycputempwidget</string>
     <key>CFBundleName</key>
-    <string>MemoryCPUTempWidget</string>
+    <string>MacMemoryCPUTempWidget</string>
     <key>CFBundleExecutable</key>
-    <string>MemoryCPUTempWidget</string>
+    <string>MacMemoryCPUTempWidget</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleVersion</key>
@@ -1008,18 +1008,18 @@ swiftc -O -swift-version 5 \
     Sources/CardView.swift \
     Sources/AppDelegate.swift \
     Sources/main.swift \
-    -o build/MemoryCPUTempWidget
+    -o build/MacMemoryCPUTempWidget
 
-APP=build/MemoryCPUTempWidget.app
+APP=build/MacMemoryCPUTempWidget.app
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS"
-cp build/MemoryCPUTempWidget "$APP/Contents/MacOS/MemoryCPUTempWidget"
+cp build/MacMemoryCPUTempWidget "$APP/Contents/MacOS/MacMemoryCPUTempWidget"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 codesign --force --sign - "$APP"
 echo "built $APP"
 ```
 
-- [ ] **Step 5: `chmod +x build.sh`；如果 Core 就绪，跑 `./build.sh` 并跑 `./build/MemoryCPUTempWidget.app/Contents/MacOS/MemoryCPUTempWidget --dump`，应打印 `memory: ... GiB (...)` 和 `temperature: ...°C`**
+- [ ] **Step 5: `chmod +x build.sh`；如果 Core 就绪，跑 `./build.sh` 并跑 `./build/MacMemoryCPUTempWidget.app/Contents/MacOS/MacMemoryCPUTempWidget --dump`，应打印 `memory: ... GiB (...)` 和 `temperature: ...°C`**
 
 ---
 
@@ -1029,14 +1029,14 @@ echo "built $APP"
 
 - [ ] **Step 1:** `./test.sh` 全绿；`./build.sh` 成功
 - [ ] **Step 2:** `--dump` 输出内存与同一时刻 `vm_stat` 公式算出的值吻合（差 < 0.3 GiB，采样时间差导致），温度在 20–100°C
-- [ ] **Step 3:** 启动 `open build/MemoryCPUTempWidget.app`，或 `MEMCPUTEMP_FLOAT=1 ./build/MemoryCPUTempWidget.app/Contents/MacOS/MemoryCPUTempWidget &`（临时置顶用于截屏）
-- [ ] **Step 4:** 截屏目检 `screencapture -x /tmp/memcputemp.png`，看卡片是否清晰好看、折线在动（隔 2 秒再截一张对比）、渐变方向是否正确；不满足就改 `CardView.swift` 再截，直到满意
+- [ ] **Step 3:** 启动 `open build/MacMemoryCPUTempWidget.app`，或 `MACMEMCPUTEMP_FLOAT=1 ./build/MacMemoryCPUTempWidget.app/Contents/MacOS/MacMemoryCPUTempWidget &`（临时置顶用于截屏）
+- [ ] **Step 4:** 截屏目检 `screencapture -x /tmp/macmemcputemp.png`，看卡片是否清晰好看、折线在动（隔 2 秒再截一张对比）、渐变方向是否正确；不满足就改 `CardView.swift` 再截，直到满意
 - [ ] **Step 5:** 资源实测（正常桌面层级下，运行 ≥ 30 秒后）：
-  - `ps -axo pid,rss,comm | grep MemoryCPUTempWidget` 找 PID
+  - `ps -axo pid,rss,comm | grep MacMemoryCPUTempWidget` 找 PID
   - `footprint -p <pid> | grep -i "physical footprint"` 或 `vmmap --summary <pid> | grep -i phys` → 物理内存 ≤ 40 MB
   - `top -l 30 -s 1 -pid <pid> -stats pid,cpu | tail -20 | awk '{s+=$2; n++} END {print s/n}'` → 均值 < 0.2
   - `pgrep -P <pid>` 为空（无子进程）
-- [ ] **Step 6:** 行为检查：`defaults read local.memorycputempwidget` 无位置键 → 首次出现在主屏右上角；拖动后 `defaults read` 出现 `cardOriginX/Y`；重启后位置恢复；右键出现「退出」菜单（可截图或手动确认）；`lsappinfo` 确认是 UIElement（无 Dock 图标）
+- [ ] **Step 6:** 行为检查：`defaults read local.macmemorycputempwidget` 无位置键 → 首次出现在主屏右上角；拖动后 `defaults read` 出现 `cardOriginX/Y`；重启后位置恢复；右键出现「退出」菜单（可截图或手动确认）；`lsappinfo` 确认是 UIElement（无 Dock 图标）
 - [ ] **Step 7:** 主控把所有源码提交（按范围分 commit）
 
 ---
@@ -1049,20 +1049,20 @@ echo "built $APP"
 - [ ] **Step 1: 写 README.md**（中文，简短直白、像手写的，不要 AI 味，约 25 行）：
 
 ```markdown
-# MemoryCPUTempWidget
+# MacMemoryCPUTempWidget
 
 贴在桌面上的内存 / 温度小卡片。显示内存占用、CPU 温度、进度条和 60 秒趋势线。
 
 ## 用法
 
     ./build.sh
-    open build/MemoryCPUTempWidget.app
+    open build/MacMemoryCPUTempWidget.app
 
 卡片出现在桌面右上角，按住拖动，右键退出，位置会记住。
-开机自启：系统设置 → 通用 → 登录项，把 build/MemoryCPUTempWidget.app 加进去。
+开机自启：系统设置 → 通用 → 登录项，把 build/MacMemoryCPUTempWidget.app 加进去。
 
     ./test.sh    # 跑测试
-    ./build/MemoryCPUTempWidget.app/Contents/MacOS/MemoryCPUTempWidget --dump    # 打一行当前读数
+    ./build/MacMemoryCPUTempWidget.app/Contents/MacOS/MacMemoryCPUTempWidget --dump    # 打一行当前读数
 
 ## 说明
 

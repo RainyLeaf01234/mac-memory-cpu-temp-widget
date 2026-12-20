@@ -2,8 +2,8 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-LABEL=local.memorycputempwidget
-APP=~/Applications/MemoryCPUTempWidget.app
+LABEL=local.macmemorycputempwidget
+APP=~/Applications/MacMemoryCPUTempWidget.app
 PLIST=~/Library/LaunchAgents/$LABEL.plist
 DOMAIN="gui/$(id -u)"
 
@@ -19,10 +19,10 @@ fi
 mkdir -p ~/Applications ~/Library/LaunchAgents
 
 launchctl bootout "$DOMAIN/$LABEL" 2>/dev/null || true
-pkill -x MemoryCPUTempWidget 2>/dev/null || true
+pkill -x MacMemoryCPUTempWidget 2>/dev/null || true
 sleep 0.3
 rm -rf "$APP"
-cp -R build/MemoryCPUTempWidget.app "$APP"
+cp -R build/MacMemoryCPUTempWidget.app "$APP"
 
 cat > "$PLIST" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
@@ -33,7 +33,7 @@ cat > "$PLIST" <<EOF
     <string>$LABEL</string>
     <key>ProgramArguments</key>
     <array>
-        <string>$APP/Contents/MacOS/MemoryCPUTempWidget</string>
+        <string>$APP/Contents/MacOS/MacMemoryCPUTempWidget</string>
     </array>
     <key>RunAtLoad</key>
     <true/>

@@ -54,7 +54,7 @@
       AppDelegate.swift    窗口、定时器、位置记忆、休眠暂停、右键菜单
       main.swift           入口（支持 --dump 打印一次采样后退出）
     Tests/main.swift       无依赖断言测试
-    build.sh               编译 + 组装 MemoryCPUTempWidget.app + ad-hoc 签名
+    build.sh               编译 + 组装 MacMemoryCPUTempWidget.app + ad-hoc 签名
     install.sh             构建后装到 ~/Applications 并注册 LaunchAgent（`uninstall` 反向清理）
     test.sh                编译并跑测试
 
@@ -79,12 +79,12 @@
 - 屏幕休眠 / 锁屏暂停定时器，唤醒 / 解锁清空缓冲重新开始
 - 位置固定在主屏右上角（visibleFrame 内缩 16 pt），不可拖动；屏幕参数变化（分辨率、显示器）时重新贴回右上角
 - 不抢焦点；点击切换用 `NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown])` 全局监听（鼠标事件不需要辅助功能权限），只处理 `clickCount == 1` 的单击（双击 / 三击的后几下也各是一次 leftMouseDown，不滤掉会连切两次把切换抵消），`NSEvent.mouseLocation` 落在 panel.frame 内就切换玻璃 / 白底；切白底时起一个 3 s 一次性 Timer 自动切回（再点或休眠 / 锁屏会取消它）；休眠 / 锁屏暂停期间忽略点击
-- 停掉用 `./install.sh uninstall` 或 `launchctl bootout gui/$(id -u)/local.memorycputempwidget`
-- 安装与自启：`./install.sh` 构建后把 app 拷到 ~/Applications/MemoryCPUTempWidget.app，写 ~/Library/LaunchAgents/local.memorycputempwidget.plist（RunAtLoad + KeepAlive SuccessfulExit=false，Aqua 会话）并 bootstrap；登录自动启动，崩溃或被 kill 自动拉起。Info.plist 加 LSMultipleInstancesProhibited 防重复实例
+- 停掉用 `./install.sh uninstall` 或 `launchctl bootout gui/$(id -u)/local.macmemorycputempwidget`
+- 安装与自启：`./install.sh` 构建后把 app 拷到 ~/Applications/MacMemoryCPUTempWidget.app，写 ~/Library/LaunchAgents/local.macmemorycputempwidget.plist（RunAtLoad + KeepAlive SuccessfulExit=false，Aqua 会话）并 bootstrap；登录自动启动，崩溃或被 kill 自动拉起。Info.plist 加 LSMultipleInstancesProhibited 防重复实例
 
 ## 验收
 
-1. `./test.sh` 全绿；`./build.sh` 产出 `build/MemoryCPUTempWidget.app`
+1. `./test.sh` 全绿；`./build.sh` 产出 `build/MacMemoryCPUTempWidget.app`
 2. `--dump` 输出的内存值与 vm_stat 公式一致，温度在 20–100°C 合理范围
 3. `footprint` 物理内存 ≤ 40 MB（实测 14–16 MB）；`top` 采 1 分钟 CPU 均值 ≤ 0.3%（多次实测 0.26–0.35%，约 0.3%）；ps 无子进程
 4. 截屏目检：卡片清晰好看（玻璃态清透，有边缘折射和高光，白底态白底黑字）；连续观察折线每秒在动；点卡片切成白底黑字，约 3 秒后自动恢复玻璃
