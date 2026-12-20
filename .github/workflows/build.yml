@@ -14,10 +14,10 @@ jobs:
   build:
     runs-on: macos-26
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: ./test.sh
       - run: ./package.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: MacMemoryCPUTempWidget-arm64
           path: build/MacMemoryCPUTempWidget-*-arm64.zip
